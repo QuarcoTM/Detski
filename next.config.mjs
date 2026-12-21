@@ -1,5 +1,11 @@
 export default {
   devIndicators: false,
+  async redirects() {
+    return [
+      { source: "/index.html", destination: "/", permanent: true },
+      { source: "/:page.html", destination: "/:page", permanent: true },
+    ];
+  },
   serverExternalPackages: ["@electric-sql/pglite", "postgres"],
   poweredByHeader: false,
   async headers() {

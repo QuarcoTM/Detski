@@ -6,10 +6,21 @@ create index if not exists stock_product on center.warehouse(product);
 create index if not exists workshop_signup on center.events(workshop);
 create index if not exists customer_booking on center.parties(customer);
 create index if not exists pass_visit on center.reception(pass);
-do $$ declare t text;
-begin
-for t in select tablename from pg_tables where schemaname='center' loop
-execute format('drop policy if exists server_only on center.%I',t);
-execute format('create policy server_only on center.%I for all to %I using (true) with check (true)',t,current_user);
-end loop;
-end $$;
+drop policy if exists deny_direct_clients on center.content;
+create policy deny_direct_clients on center.content as restrictive for all to public using (false) with check (false);
+drop policy if exists deny_direct_clients on center.accounts;
+create policy deny_direct_clients on center.accounts as restrictive for all to public using (false) with check (false);
+drop policy if exists deny_direct_clients on center.restaurant;
+create policy deny_direct_clients on center.restaurant as restrictive for all to public using (false) with check (false);
+drop policy if exists deny_direct_clients on center.parties;
+create policy deny_direct_clients on center.parties as restrictive for all to public using (false) with check (false);
+drop policy if exists deny_direct_clients on center.reception;
+create policy deny_direct_clients on center.reception as restrictive for all to public using (false) with check (false);
+drop policy if exists deny_direct_clients on center.warehouse;
+create policy deny_direct_clients on center.warehouse as restrictive for all to public using (false) with check (false);
+drop policy if exists deny_direct_clients on center.finance;
+create policy deny_direct_clients on center.finance as restrictive for all to public using (false) with check (false);
+drop policy if exists deny_direct_clients on center.events;
+create policy deny_direct_clients on center.events as restrictive for all to public using (false) with check (false);
+drop policy if exists deny_direct_clients on center.journal;
+create policy deny_direct_clients on center.journal as restrictive for all to public using (false) with check (false);

@@ -11,7 +11,8 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint app lib"
+    "lint": "eslint app lib",
+    "local": "node scripts/local.mjs"
   },
   "keywords": [],
   "author": "",

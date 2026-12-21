@@ -4,6 +4,12 @@ import { randomUUID, createHash } from "node:crypto";
 import { dispatch } from "../lib/service";
 import { transact } from "../lib/db";
 import { cost, roles, now, day } from "../lib/model";
+if (process.env.DATABASE_URL) {
+  const u = new URL(process.env.DATABASE_URL);
+  assert.equal(u.hostname, "127.0.0.1");
+  assert.equal(u.pathname, "/detski_test");
+}
+delete process.env.CENTER_GATEWAY_KEY;
 process.env.DATA_PATH = "memory://";
 process.env.OWNER_EMAIL = "owner@example.test";
 const owner = (action: string, data: object = {}) =>
@@ -196,7 +202,7 @@ test("RLS and foreign key constraints", async () => {
       const tables = await q(
         "select tablename,rowsecurity from pg_tables where schemaname='center'",
       );
-      assert.equal(tables.length, 9);
+      assert.equal(tables.length, 10);
       assert.ok(tables.every((r) => r.rowsecurity));
       const [count] = await q(
         "select count(*) as n from pg_constraint where contype='f' and connamespace='center'::regnamespace",
