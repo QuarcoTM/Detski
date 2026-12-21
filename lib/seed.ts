@@ -64,13 +64,6 @@ export const seed: Rows = [
   ]),
   // Legacy reference retained for historical booking records, never offered as a package.
   { kind: "package", id: "p0", name: "Достъп до зоните за игра", price: 0, child: PLAY_PRICE, fee: 0, hidden: true },
-  ...["Балони", "Водещ на игри", "Рисуване на лица"].map((name, i) => ({
-    kind: "extra",
-    id: "x" + i,
-    name,
-    type: ["Украса", "Аниматор", "Услуга"][i],
-    price: 30 + i * 10,
-  })),
   ..."Закуски|Пици|Бургери|Паста|Детски менюта|Салати|Предястия|Парти плата|Десерти|Кафе|Топли напитки|Студени напитки"
     .split("|")
     .map((name, i) => ({

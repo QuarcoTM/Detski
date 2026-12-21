@@ -170,6 +170,7 @@ test("birthday pricing and mandatory menus are enforced on the server", async ()
   const withMenu = await dispatch({ ...b, action: "slots", cart: { i4: 5, i13: 5 } });
   assert.equal(withMenu.menuCount, 10);
   assert.equal(withMenu.total, 77.5);
+  await assert.rejects(dispatch({ ...b, action: "slots", cart: { i9: 1 } }), /само детско меню/);
   const small = await dispatch({ ...b, action: "slots", kids: 9 });
   assert.equal(small.menuRequired, false);
   assert.equal(small.total, 18);

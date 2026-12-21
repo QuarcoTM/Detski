@@ -258,9 +258,6 @@ export function Birthday({
     "Брой деца",
     "Брой възрастни",
     "Детско меню",
-    "За възрастните",
-    "Украса",
-    "Аниматор и услуги",
     "Контакти",
     "Преглед",
   ];
@@ -435,42 +432,29 @@ export function Birthday({
           ) : step < 5 ? (
             <>
               {input(step === 3 ? "kids" : "adults", steps[step], "number")}
-              {step === 3 && <p>{money(PLAY_PRICE)} на дете за игра. Възрастните не заплащат вход.</p>}
+              {step === 3 && <p>Ползване на съоръженията за игра: {money(PLAY_PRICE)} на дете.</p>}
+              {step === 4 && <p>Възрастните избират храна и напитки от менюто на място.</p>}
             </>
-          ) : step < 9 ? (
+          ) : step === 5 ? (
             <>
-              {step === 5 && (
-                <p className={menuRequired ? "notice" : ""}>
-                  {menuRequired
-                    ? `Изберете детско меню за всяко дете (избрани ${menuCount} от ${data.kids}).`
-                    : `Менюто е по избор. При ${REQUIRED_MENU_FROM} или повече деца е задължително.`}
-                </p>
-              )}
+              <p className={menuRequired ? "notice" : ""}>
+                {menuRequired
+                  ? `Изберете детско меню за всяко дете (избрани ${menuCount} от ${data.kids}).`
+                  : `Менюто е по избор. При ${REQUIRED_MENU_FROM} или повече деца е задължително.`}
+              </p>
               <Pick
-                items={
-                  step < 7
-                    ? list("item").filter(
-                        (r) =>
-                          !!r.kids === (step === 5) &&
-                          (step === 5 ||
-                            !["капучино", "чай", "лимонада"].includes(
-                              String(r.name).trim().toLowerCase(),
-                            )),
-                      )
-                    : list("extra").filter(
-                        (x) => (x.type === "Украса") === (step === 7),
-                      )
-                }
+                items={list("item").filter((r) => r.kids)}
                 cart={data.cart}
                 change={(cart) => edit({ cart })}
               />
             </>
-          ) : step === 9 ? (
+          ) : step === 6 ? (
             <>
               {input("name", "Име на възрастен")}
               {input("email", byPhone ? "Имейл (по избор)" : "Имейл", "email")}
               {input("phone", "Телефон", "tel")}
               {input("note", "Бележка (по избор)")}
+              <p>Ако желаете външен аниматор, можете да го организирате сами. За украса уточнете предварително с нас.</p>
               {input("code", "Промокод (по избор)")}
               <label>
                 <input
@@ -523,7 +507,7 @@ export function Birthday({
               className="btn yellow"
               onClick={() => {
                 if (
-                  step === 9 &&
+                  step === 6 &&
                   (!data.name ||
                     ((!byPhone || data.email) && !data.email?.includes("@")) ||
                     !data.phone)
@@ -594,7 +578,7 @@ export function Birthday({
               </div>
             ))}
             <h2>Общо {quote ? money(quote.total) : "…"}</h2>
-            <p>Масите са в общата зала за родители и празненства.</p>
+            <p>Масите са в общата зала за родители и празненства. Консумацията на възрастните се поръчва и заплаща на място и не е включена в сумата.</p>
           </div>
         </div>
       </div>

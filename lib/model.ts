@@ -49,7 +49,6 @@ export const labels: Record<string, string> = {
   site: "Управление на сайта",
   zone: "Детски зони",
   rate: "Тарифи",
-  extra: "Допълнителни услуги",
   event: "Събития",
   gallery: "Галерия",
   faq: "Въпроси",
@@ -227,7 +226,7 @@ export const options: Record<string, string[]> = {
   expense: ["Персонал", "Наем", "Комунални", "Доставки", "Други"],
 };
 export const exposed =
-  "site zone rate extra event gallery faq legal holiday promo category item".split(
+  "site zone rate event gallery faq legal holiday promo category item".split(
     " ",
   );
 for (const k of exposed.slice(1))

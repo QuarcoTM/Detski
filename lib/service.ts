@@ -485,12 +485,11 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         for (const [i, n] of Object.entries(a.cart || {})) {
           const qty = number(n, 0, 200);
           if (!qty) continue;
-          const item = available(
-            all("extra").some((x) => x.id === i) ? "extra" : "item",
-            i,
-          );
-          check(item.kind !== "extra" || qty === 1);
-          check(item.kids || qty <= 100);
+          const candidate = rows.find((x) => x.id === i && ["item", "extra"].includes(x.kind));
+          const legacy = candidate && (candidate.kind === "extra" || !candidate.kids);
+          // Keep historical preorders unchanged when an existing booking is edited.
+          check(!legacy || Number(old?.cart?.[i]) === qty, "При резервация се избира само детско меню.");
+          const item = legacy ? candidate : available("item", i);
           if (item.kind === "item" && item.kids) menuCount += qty;
           lines.push({ name: item.name, qty, sum: item.price * qty });
         }
