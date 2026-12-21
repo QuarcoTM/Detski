@@ -68,8 +68,14 @@ try {
     const advance = () =>
       p.getByRole("button", { name: "Продължи" }).click({ timeout: 4000 });
     await advance();
-    await p.getByRole("button", { name: "10:00", exact: true }).click();
-    for (let i = 0; i < 9; i++) await advance();
+    await p.locator('[data-time="10:00"]').click();
+    await advance();
+    const kids = p.getByLabel("Брой деца");
+    await kids.fill("4");
+    assert.ok(await p.getByRole("button", { name: "Продължи" }).isDisabled());
+    await kids.fill("5");
+    await advance();
+    await advance();
     await p.getByLabel("Име на възрастен").fill("Browser Test");
     await p.getByLabel("Имейл", { exact: true }).fill("test@example.test");
     await p.getByLabel("Телефон").fill("+359000000000");

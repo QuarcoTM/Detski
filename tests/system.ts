@@ -85,7 +85,10 @@ test("same-day bookings are available only to authorised phone staff", async (t)
       );
   }
   const online = await dispatch({ ...data, date: tomorrow(), action: "slots" });
-  assert.ok(online.slots.some((x: any) => x.free));
+  assert.equal(
+    online.slots.some((x: any) => x.free),
+    false,
+  );
   const result = await dispatch(
     { ...data, action: "slots", byPhone: true },
     "s2",
@@ -108,6 +111,80 @@ test("same-day bookings are available only to authorised phone staff", async (t)
     status: "Отказана",
   });
 });
+test("online minimum, half-open intervals and available seats across the whole party", async () => {
+  const b = {
+    date: "2099-01-08",
+    time: "10:00",
+    kids: 5,
+    adults: 1,
+    duration: 2,
+    name: "Test",
+    phone: "123456789",
+    email: "guest@example.test",
+    total: 10,
+  };
+  const book = (extra = {}) =>
+    dispatch({ ...b, action: "book", request: randomUUID(), ...extra });
+  const at = async (time: string, extra = {}) =>
+    (await dispatch({ ...b, action: "slots", ...extra })).slots.find(
+      (x: any) => x.id === time,
+    );
+  for (const duration of [2, 3, 4, 5]) {
+    const small = { kids: 4, duration, total: 8 };
+    assert.equal((await at("10:00", small)).free, false);
+    await assert.rejects(book(small), /5 деца/);
+    assert.ok((await at("10:00", { duration })).free);
+  }
+  await assert.rejects(
+    book({ kids: 1, duration: 5, total: 2, byPhone: true }),
+    /право/,
+  );
+  const original = await book();
+  assert.equal(original.begin, 600);
+  assert.equal(original.finish, 720);
+  assert.equal((await at("10:00")).availableSeats, 46);
+  assert.equal((await at("11:30")).availableSeats, 46);
+  assert.equal((await at("12:00")).availableSeats, 52);
+  assert.equal(
+    (await at("10:00", { secret: original.secret })).availableSeats,
+    52,
+  );
+  await assert.rejects(
+    book({ kids: 1, total: 2, secret: original.secret }),
+    /5 деца/,
+  );
+  await assert.rejects(
+    transact(async ({ save }) =>
+      save({ ...original, id: randomUUID(), request: randomUUID(), kids: 1 }),
+    ),
+    /party_minimum/,
+  );
+  const adjacent = await book({ time: "12:00", adults: 7 });
+  assert.equal((await at("10:00", { duration: 5 })).availableSeats, 40);
+  assert.equal((await at("10:00", { duration: 5, adults: 36 })).free, false);
+  await owner("manage", {
+    id: original.id,
+    tables: 10,
+    private: false,
+    status: "Потвърдена",
+  });
+  assert.equal((await at("10:00")).availableSeats, 12);
+  await owner("manage", {
+    id: original.id,
+    tables: 1,
+    private: true,
+    status: "Потвърдена",
+  });
+  assert.equal((await at("11:30")).availableSeats, 0);
+  assert.equal((await at("12:00")).availableSeats, 40);
+  await dispatch({ action: "cancel", secret: adjacent.secret });
+  assert.equal((await at("12:00")).availableSeats, 52);
+  const second = await book({ time: "12:00" });
+  const third = await book({ time: "12:00" });
+  assert.equal((await at("12:00")).availableSeats, 0);
+  for (const entry of [original, second, third])
+    await dispatch({ action: "cancel", secret: entry.secret });
+});
 test("concurrent bookings, DB trigger, edits and cancellation", async () => {
   const b = {
     action: "book",
@@ -115,12 +192,12 @@ test("concurrent bookings, DB trigger, edits and cancellation", async () => {
     time: "12:00",
     duration: 2,
     pack: "p0",
-    kids: 3,
+    kids: 5,
     adults: 4,
     name: "Test",
     phone: "123456789",
     email: "guest@example.test",
-    total: 6,
+    total: 10,
   };
   await assert.rejects(dispatch({ ...b, total: 1, request: randomUUID() }));
   const req = () => dispatch({ ...b, request: randomUUID() });
@@ -166,11 +243,21 @@ test("birthday pricing and mandatory menus are enforced on the server", async ()
   assert.equal(q.total, 20);
   assert.equal(q.menuRequired, true);
   assert.equal(q.menuCount, 0);
-  await assert.rejects(dispatch({ ...b, action: "book", total: 20 }), /детско меню/);
-  const withMenu = await dispatch({ ...b, action: "slots", cart: { i4: 5, i13: 5 } });
+  await assert.rejects(
+    dispatch({ ...b, action: "book", total: 20 }),
+    /детско меню/,
+  );
+  const withMenu = await dispatch({
+    ...b,
+    action: "slots",
+    cart: { i4: 5, i13: 5 },
+  });
   assert.equal(withMenu.menuCount, 10);
   assert.equal(withMenu.total, 77.5);
-  await assert.rejects(dispatch({ ...b, action: "slots", cart: { i9: 1 } }), /само детско меню/);
+  await assert.rejects(
+    dispatch({ ...b, action: "slots", cart: { i9: 1 } }),
+    /само детско меню/,
+  );
   const small = await dispatch({ ...b, action: "slots", kids: 9 });
   assert.equal(small.menuRequired, false);
   assert.equal(small.total, 18);

@@ -1,3 +1,4 @@
+import { DEFAULT_MIN_KIDS } from "./parties";
 import { identity } from "./brand";
 import { Rows, PLAY_PRICE } from "./model";
 export const seed: Rows = [
@@ -17,8 +18,9 @@ export const seed: Rows = [
     tables: 12,
     reserve: 8,
     parallel: 2,
-    prep: 30,
-    clean: 30,
+    minKids: DEFAULT_MIN_KIDS,
+    prep: 0,
+    clean: 0,
     open: 10,
     close: 20,
     notice: 24,

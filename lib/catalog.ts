@@ -1,3 +1,4 @@
+import { DEFAULT_MIN_KIDS } from "./parties";
 import { exposed, Rows } from "./model";
 export function catalog(rows: Rows) {
   return rows
@@ -11,6 +12,13 @@ export function catalog(rows: Rows) {
           )),
     )
     .map((r) => {
+      if (r.kind === "site")
+        return {
+          ...r,
+          minKids:
+            rows.find((x) => x.kind === "settings")?.minKids ??
+            DEFAULT_MIN_KIDS,
+        };
       if (r.kind !== "zone") return r;
       const v = rows.filter(
         (x) => x.kind === "visit" && x.zone === r.id && !x.end,

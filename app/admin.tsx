@@ -18,6 +18,7 @@ import {
   day,
 } from "../lib/model";
 import { api, QR, useTask, Birthday } from "./flows";
+import { bookableSeats, partySpace, timeLabel } from "../lib/parties";
 import { Menu, X } from "lucide-react";
 const rel = ["zone", "category", "item", "rate", "stock", "supplier", "staff"];
 const captions: Record<string, string> = {
@@ -448,7 +449,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
   const active = list("booking").filter(
     (x) => x.date === date && !["Отказана", "Приключена"].includes(x.status),
   );
-  const at = (t: number) => active.filter((x) => x.begin <= t && x.finish > t);
+  const hours = list("holiday").find((r) => r.date === date) || settings;
   return (
     <div className="admin">
       <aside className={mobile ? "visibleSide" : ""}>
@@ -570,26 +571,42 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                     onChange={(e) => choose(e.target.value)}
                   />
                 </label>
-                <div className="cards">
-                  {Array.from(
-                    { length: (settings.close - settings.open) * 2 },
-                    (_, i) => {
-                      const h = Math.floor(i / 2) + settings.open,
-                        arr = at(h * 60 + (i % 2) * 30);
-                      return (
-                        <div key={i}>
-                          {h}:{i % 2 ? "30" : "00"} · свободни{" "}
-                          {arr.some((x) => x.private)
-                            ? 0
-                            : settings.capacity -
-                              arr.reduce((n, x) => n + x.seats, 0)}{" "}
-                          места · {arr.reduce((n, x) => n + x.tables, 0)} заети
-                          маси
-                        </div>
-                      );
-                    },
-                  )}
-                </div>
+                <p>
+                  Капацитет {settings.capacity} места · {settings.reserve} за
+                  свободни посетители · {settings.tables} маси. Показани са
+                  местата за ново празненство във всеки половин час.
+                </p>
+                {hours.closed || pub.find((r) => r.kind === "site")?.closed ? (
+                  <p>Центърът е затворен.</p>
+                ) : (
+                  <div className="cards">
+                    {Array.from(
+                      { length: (hours.close - hours.open) * 2 },
+                      (_, i) => {
+                        const start = hours.open * 60 + i * 30;
+                        const available = bookableSeats(
+                          partySpace(active, start, start + 30, settings),
+                        );
+                        const arr = active.filter(
+                          (x) => x.begin <= start && x.finish > start,
+                        );
+                        return (
+                          <div key={i}>
+                            <b>
+                              {timeLabel(start)}–{timeLabel(start + 30)}
+                            </b>
+                            <div>{available} места за празненства</div>
+                            <small>
+                              {arr.some((x) => x.private)
+                                ? "Частно събитие"
+                                : `${arr.reduce((n, x) => n + x.tables, 0)} заети маси · ${arr.length} от ${settings.parallel} празненства`}
+                            </small>
+                          </div>
+                        );
+                      },
+                    )}
+                  </div>
+                )}
               </>
             )}
             <label>

@@ -2,9 +2,19 @@
 import { siteFetch, sitePath, imagePath, endpoint } from "../lib/site-path";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Rows, Row, money, day, tomorrow, phoneOnly, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/model";
+import { useEffect, useRef, useState } from "react";
+import {
+  Rows,
+  Row,
+  money,
+  day,
+  tomorrow,
+  phoneOnly,
+  PLAY_PRICE,
+  REQUIRED_MENU_FROM,
+} from "../lib/model";
 import QRCode from "qrcode";
+import { DEFAULT_MIN_KIDS } from "../lib/parties";
 import { Sunshine } from "./identity";
 import { CallButton } from "./call";
 import { ArrowRight, CakeSlice, CalendarDays, UsersRound } from "lucide-react";
@@ -139,7 +149,10 @@ function Pick({
           inputMode="numeric"
           onChange={(e) => {
             const qty = e.target.valueAsNumber;
-            if (e.target.value === "" || (Number.isInteger(qty) && qty >= 0 && qty <= (x.kids ? 200 : 100)))
+            if (
+              e.target.value === "" ||
+              (Number.isInteger(qty) && qty >= 0 && qty <= (x.kids ? 200 : 100))
+            )
               change({ ...cart, [x.id]: e.target.value === "" ? 0 : qty });
           }}
         />
@@ -167,22 +180,34 @@ export function Birthday({
   const byPhone = !!reception;
   const [today, setToday] = useState(() => day());
   const min = byPhone ? today : tomorrow(today);
-  const phone = rows.find((x) => x.kind === "site")?.phone;
+  const site = rows.find((x) => x.kind === "site");
+  const phone = site?.phone;
+  const onlineMin = site?.minKids ?? DEFAULT_MIN_KIDS;
 
   const list = (k: string) => rows.filter((r) => r.kind === k && !r.sold);
   const [data, set] = useState<any>({
       date: min,
       duration: 2,
-      kids: 1,
+      kids: onlineMin,
       adults: 1,
       cart: {},
     }),
     [step, next] = useState(0),
-    [quote, update] = useState<any>(),
+    [response, update] = useState<any>(),
     [record, show] = useState<Row>(),
     [search, lookup] = useState(track);
   const { run, busy, notice, set: message } = useTask();
   const edit = (o: object) => set({ ...data, ...o });
+  const minimum = byPhone ? 1 : (response?.minimum ?? onlineMin);
+  const guests = Number(data.kids) + Number(data.adults);
+  const guestError =
+    !Number.isInteger(Number(data.kids)) || data.kids < minimum
+      ? `Въведете поне ${minimum} ${minimum === 1 ? "дете" : "деца"}.`
+      : !Number.isInteger(Number(data.adults)) || data.adults < 1
+        ? "Нужен е поне един възрастен."
+        : guests > 400 || data.kids > 200 || data.adults > 200
+          ? "Проверете броя гости."
+          : "";
   // Do not send contact details or repeat the quote when the time alone changes.
   const payload = JSON.stringify({
     byPhone,
@@ -194,6 +219,17 @@ export function Birthday({
     code: data.code,
     secret: data.secret,
   });
+  const quote = response?.query === payload ? response : undefined;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current !== step && heading.current) {
+      heading.current.focus({ preventScroll: true });
+      if (heading.current.getBoundingClientRect().top < 24)
+        heading.current.scrollIntoView({ block: "start" });
+    }
+    previousStep.current = step;
+  }, [step]);
   useEffect(() => {
     const refresh = () => setToday(day());
     const timer = setInterval(refresh, 15000);
@@ -220,16 +256,15 @@ export function Birthday({
         .catch((e) => message(e.message));
   }, [track, message]);
   useEffect(() => {
-    if (search || record || data.date < min) return;
+    if (search || record || data.date < min || guestError) return;
     let live = true;
-    update(null);
     const timer = setTimeout(
       () =>
         api("slots", JSON.parse(payload))
           .then((r) => {
             if (live) {
               message("");
-              update(r);
+              update({ ...r, query: payload });
             }
           })
           .catch((e) => {
@@ -241,13 +276,37 @@ export function Birthday({
       live = false;
       clearTimeout(timer);
     };
-  }, [payload, search, record, message, min, data.date, data.code]);
+  }, [payload, search, record, message, min, data.date, data.code, guestError]);
+  useEffect(() => {
+    if (step !== 1 || search || record || guestError || data.date < min) return;
+    let live = true;
+    const refresh = async () => {
+      if (document.hidden) return;
+      try {
+        const result = await api("slots", JSON.parse(payload));
+        if (live) {
+          update({ ...result, query: payload });
+          message("");
+        }
+      } catch (e) {
+        if (live) {
+          update(null);
+          message(e instanceof Error ? e.message : "Проверете връзката.");
+        }
+      }
+    };
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [step, search, record, guestError, data.date, min, payload, message]);
   const steps = [
     "Дата",
     "Свободен час",
-    "Продължителност",
-    "Брой деца",
-    "Брой възрастни",
+    "Брой гости",
     "Детско меню",
     "Контакти",
     "Преглед",
@@ -344,16 +403,24 @@ export function Birthday({
         {notice}
       </form>
     );
-  const valid = quote?.slots?.some((x: Row) => x.id === data.time && x.free);
+  // Keep the capacity label in place while repricing changes to the group.
+  const slot = response?.slots?.find((x: Row) => x.id === data.time);
+
+  const valid = slot?.free && !guestError;
+  const places = (n: number) => (n === 1 ? "1 място" : n + " места");
   const menuRequired = Number(data.kids) >= REQUIRED_MENU_FROM;
-  const menuCount = list("item").filter((r) => r.kids).reduce((sum, r) => sum + Number(data.cart[r.id] || 0), 0);
+  const menuCount = list("item")
+    .filter((r) => r.kids)
+    .reduce((sum, r) => sum + Number(data.cart[r.id] || 0), 0);
   const menuMissing = menuRequired && menuCount < Number(data.kids);
   const input = (k: string, label: string, type = "text") => (
     <label>
       {label}
       <input
         type={type}
-        min={1}
+        min={type === "number" ? (k === "kids" ? minimum : 1) : undefined}
+        max={type === "number" ? 200 : undefined}
+        inputMode={type === "number" ? "numeric" : undefined}
         value={data[k] ?? ""}
         onChange={(e) => edit({ [k]: e.target.value })}
       />
@@ -371,16 +438,28 @@ export function Birthday({
       </div>
       <div className="grid2">
         <div className="panel">
-          <small>Стъпка {step + 1} от {steps.length}</small>
+          <small>
+            Стъпка {step + 1} от {steps.length}
+          </small>
           <progress
             className="w-full accent-green-800"
             max={steps.length}
             value={step + 1}
           />
-          <h2>{steps[step]}</h2>
+          <h2 tabIndex={-1} ref={heading} className="party-step">
+            {steps[step]}
+          </h2>
           {step === 0 ? (
             <>
-              {!byPhone && <SameDay phone={phone} />}
+              {!byPhone && (
+                <>
+                  <SameDay phone={phone} />
+                  <p>
+                    Минимум {minimum} деца за онлайн резервация · от 2 до 5
+                    часа.
+                  </p>
+                </>
+              )}
               <Calendar
                 key={min}
                 min={min}
@@ -390,43 +469,93 @@ export function Birthday({
             </>
           ) : step === 1 ? (
             <>
-              <p>Заетите часове са неактивни.</p>
-              <div className="chips">
-                {quote?.slots.map((x: Row) => (
+              <div
+                className="durations"
+                role="group"
+                aria-label="Продължителност"
+              >
+                {[2, 3, 4, 5].map((duration) => (
                   <button
-                    disabled={!x.free}
-                    className={data.time === x.id ? "on" : ""}
-                    key={x.id}
-                    onClick={() => edit({ time: x.id })}
+                    key={duration}
+                    aria-pressed={data.duration === duration}
+                    onClick={() =>
+                      data.duration !== duration && edit({ duration, time: "" })
+                    }
                   >
-                    {x.id}
-                    {!x.free ? " · зает" : ""}
+                    {duration} ч.
                   </button>
                 ))}
-                {quote &&
-                  !quote.slots.length &&
-                  "Няма работни часове за този ден."}
               </div>
+              <p>Местата са общо за деца и възрастни за целия избран период.</p>
+              {guestError && <p className="notice">{guestError}</p>}
+              {!quote && !notice && !guestError && (
+                <p role="status">Проверяваме свободните места…</p>
+              )}
+              <div
+                className="party-slots"
+                aria-label="Часове и свободни места"
+                aria-busy={!quote}
+              >
+                {!guestError &&
+                  quote?.slots.map((x: Row) => (
+                    <button
+                      disabled={!x.free}
+                      aria-pressed={data.time === x.id && x.free}
+                      data-time={x.id}
+                      key={x.id}
+                      onClick={() => edit({ time: x.id })}
+                    >
+                      <b>
+                        {x.id}–{x.endTime}
+                      </b>
+                      <span>
+                        {x.availableSeats ? places(x.availableSeats) : "Заето"}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+              {quote && !quote.slots.length && (
+                <p>Няма работни часове за този ден.</p>
+              )}
+              {quote?.slots.length > 0 &&
+                !quote.slots.some((x: Row) => x.free) && (
+                  <p>
+                    Няма свободен час за тази група. Изберете друга
+                    продължителност или дата.
+                  </p>
+                )}
+              {(data.kids > minimum || data.adults > 1 || guestError) && (
+                <button className="chip mt-3" onClick={() => next(2)}>
+                  Промени броя гости
+                </button>
+              )}
             </>
           ) : step === 2 ? (
-            <div className="chips">
-              {[2, 3, 4, 5].map((duration) => (
-                <button
-                  key={duration}
-                  className={duration === data.duration ? "on" : ""}
-                  onClick={() => edit({ duration })}
-                >
-                  {duration} часа
-                </button>
-              ))}
-            </div>
-          ) : step < 5 ? (
             <>
-              {input(step === 3 ? "kids" : "adults", steps[step], "number")}
-              {step === 3 && <p>Ползване на съоръженията за игра: {money(PLAY_PRICE)} на дете.</p>}
-              {step === 4 && <p>Възрастните избират храна и напитки от менюто на място.</p>}
+              {slot && (
+                <p className="capacity-note">
+                  {slot.id}–{slot.endTime} · до {places(slot.availableSeats)}
+                </p>
+              )}
+              {input("kids", "Брой деца", "number")}
+              <p>
+                Минимум {minimum} {minimum === 1 ? "дете" : "деца"} ·{" "}
+                {money(PLAY_PRICE)} на дете
+              </p>
+              {input("adults", "Брой възрастни", "number")}
+              <p>Храната и напитките за възрастни се поръчват на място.</p>
+              {guestError && (
+                <p className="notice" role="alert">
+                  {guestError}
+                </p>
+              )}
+              {!guestError && !data.time && (
+                <button className="chip" onClick={() => next(1)}>
+                  Избери час
+                </button>
+              )}
             </>
-          ) : step === 5 ? (
+          ) : step === 3 ? (
             <>
               <p className={menuRequired ? "notice" : ""}>
                 {menuRequired
@@ -439,13 +568,16 @@ export function Birthday({
                 change={(cart) => edit({ cart })}
               />
             </>
-          ) : step === 6 ? (
+          ) : step === 4 ? (
             <>
               {input("name", "Име на възрастен")}
               {input("email", byPhone ? "Имейл (по избор)" : "Имейл", "email")}
               {input("phone", "Телефон", "tel")}
               {input("note", "Бележка (по избор)")}
-              <p>Ако желаете външен аниматор, можете да го организирате сами. За украса уточнете предварително с нас.</p>
+              <p>
+                Ако желаете външен аниматор, можете да го организирате сами. За
+                украса уточнете предварително с нас.
+              </p>
               {input("code", "Промокод (по избор)")}
               <label>
                 <input
@@ -472,9 +604,12 @@ export function Birthday({
             </>
           )}
           {notice}
-          {step > 1 && quote && !valid && (
+          {step > 1 && data.time && quote && !valid && !guestError && (
             <button className="notice" onClick={() => next(1)}>
-              Няма наличност за този избор. Смени часа
+              {slot && slot.availableSeats > 0
+                ? `За ${guests} гости са налични само ${places(slot.availableSeats)}.`
+                : "Часът е зает."}{" "}
+              Смени часа
             </button>
           )}
           <div className="flex flex-wrap gap-3 mt-6">
@@ -485,12 +620,12 @@ export function Birthday({
             )}
             <button
               disabled={
-                busy || data.date < min || !quote || (step > 0 && !valid)
+                busy || data.date < min || (step > 0 && (!quote || !valid))
               }
               className="btn yellow"
               onClick={() => {
                 if (
-                  step === 6 &&
+                  step === 4 &&
                   (!data.name ||
                     ((!byPhone || data.email) && !data.email?.includes("@")) ||
                     !data.phone)
@@ -500,8 +635,8 @@ export function Birthday({
                   setToday(day());
                   return;
                 }
-                if ((step === 5 || step === steps.length - 1) && menuMissing) {
-                  next(5);
+                if ((step === 3 || step === steps.length - 1) && menuMissing) {
+                  next(3);
                   return message("Изберете детско меню за всяко дете.");
                 }
                 if (step < steps.length - 1) next(step + 1);
@@ -547,21 +682,38 @@ export function Birthday({
             <p>
               <CalendarDays size={18} />
               {data.date.split("-").reverse().join(".")}
-              {data.time ? " · " + data.time : ""} · {data.duration} ч.
+              {data.time
+                ? " · " + data.time + (slot ? "–" + slot.endTime : "")
+                : ""}{" "}
+              · {data.duration} ч.
             </p>
             <p>
               <UsersRound size={18} />
-              {data.kids} {Number(data.kids) === 1 ? "дете" : "деца"} · {data.adults}{" "}
+              {data.kids} {Number(data.kids) === 1 ? "дете" : "деца"} ·{" "}
+              {data.adults}{" "}
               {Number(data.adults) === 1 ? "възрастен" : "възрастни"}
             </p>
-            {quote?.lines.map((l: Row, i: number) => (
-              <div className="line" key={i}>
-                {l.name} × {l.qty}
-                <b>{money(l.sum)}</b>
-              </div>
-            ))}
-            <h2>Общо {quote ? money(quote.total) : "…"}</h2>
-            <p>Масите са в общата зала за родители и празненства. Консумацията на възрастните се поръчва и заплаща на място и не е включена в сумата.</p>
+            {!byPhone && step > 0 && (
+              <p>Онлайн резервации за поне {minimum} деца.</p>
+            )}
+            {slot && !guestError && (
+              <p className="capacity-note" aria-live="polite">
+                {guests} гости от {places(slot.availableSeats)} за този час
+              </p>
+            )}
+            {!guestError &&
+              quote?.lines.map((l: Row, i: number) => (
+                <div className="line" key={i}>
+                  {l.name} × {l.qty}
+                  <b>{money(l.sum)}</b>
+                </div>
+              ))}
+            <h2>Общо {quote && !guestError ? money(quote.total) : "—"}</h2>
+            <p>
+              Масите са в общата зала за родители и празненства. Консумацията на
+              възрастните се поръчва и заплаща на място и не е включена в
+              сумата.
+            </p>
           </div>
         </div>
       </div>

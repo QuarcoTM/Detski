@@ -20,6 +20,7 @@ import { Brand, Home } from "./identity";
 import { Birthday, Food, Profile, Events, SameDay } from "./flows";
 import Admin from "./admin";
 import { CallButton, CallNotice } from "./call";
+import { DEFAULT_MIN_KIDS } from "../lib/parties";
 import { useEntrances } from "./motion";
 import { Valley } from "./valley";
 const url = (key: string) => sitePath(key === "home" ? "/" : "/" + key);
@@ -294,7 +295,8 @@ export default function Client({
                     <h1>Рождени дни</h1>
                     <p>
                       Празнична маса в общата зала и време за игра с приятели.
-                      Цената за игра е на дете. Детското меню се избира при резервация, а възрастните поръчват на място.
+                      Онлайн резервации за поне {s.minKids ?? DEFAULT_MIN_KIDS} деца, от 2 до 5 часа.
+                      При избор на час ще видите свободните места за цялата група.
                     </p>
                     <SameDay phone={s.phone} />
                     <Link className="btn" href="/birthday">

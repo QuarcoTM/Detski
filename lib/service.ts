@@ -1,3 +1,10 @@
+import {
+  DEFAULT_MIN_KIDS,
+  SEATS_PER_TABLE,
+  bookableSeats,
+  partySpace,
+  timeLabel,
+} from "./parties";
 import { viaGateway, gateway } from "./gateway";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
@@ -236,6 +243,14 @@ function validate(k: string, input: any, rows: Rows) {
     check(r.open < r.close && r.close <= 24);
   if (k === "settings")
     check(
+      r.minKids >= 1 &&
+        r.minKids <= 200 &&
+        r.minKids + 1 <=
+          Math.min(r.capacity - r.reserve, r.tables * SEATS_PER_TABLE),
+      "Осигурете места за минималния брой деца и поне един възрастен.",
+    );
+  if (k === "settings")
+    check(
       r.reserve < r.capacity &&
         r.prep <= r.open * 60 &&
         r.clean <= (24 - r.close) * 60,
@@ -254,20 +269,8 @@ function validate(k: string, input: any, rows: Rows) {
   return r;
 }
 function free(active: Rows, b: Row, s: Row) {
-  return [
-    b.begin,
-    ...active.map((x) => x.begin).filter((t) => t > b.begin && t < b.finish),
-  ].every((t) => {
-    const overlap = active.filter((x) => x.begin <= t && x.finish > t);
-    return (
-      overlap.length < s.parallel &&
-      !overlap.some((x) => x.private) &&
-      (!b.private || !overlap.length) &&
-      overlap.reduce((a, x) => a + x.tables, b.tables) <= s.tables &&
-      overlap.reduce((a, x) => a + x.seats, b.seats) <=
-        s.capacity - (b.private ? 0 : s.reserve)
-    );
-  });
+  const space = partySpace(active, b.begin, b.finish, s, b.private);
+  return space.seats >= b.seats && space.tables >= b.tables;
 }
 export async function dispatch(a: any, sid = ""): Promise<any> {
   const action = str(a.action);
@@ -477,18 +480,34 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           kids = number(a.kids, 1, 200),
           adults = number(a.adults, 1, 200),
           seats = kids + adults;
+        const minimum = phoneBooking ? 1 : (s.minKids ?? DEFAULT_MIN_KIDS);
+        if (action === "book")
+          check(
+            kids >= minimum,
+            "Минимумът за онлайн резервация е " + minimum + " деца.",
+          );
         const lines = [
-          { name: "Достъп до зоните за игра", qty: kids, sum: kids * PLAY_PRICE },
+          {
+            name: "Достъп до зоните за игра",
+            qty: kids,
+            sum: kids * PLAY_PRICE,
+          },
         ];
         let menuCount = 0;
         const menuRequired = kids >= REQUIRED_MENU_FROM;
         for (const [i, n] of Object.entries(a.cart || {})) {
           const qty = number(n, 0, 200);
           if (!qty) continue;
-          const candidate = rows.find((x) => x.id === i && ["item", "extra"].includes(x.kind));
-          const legacy = candidate && (candidate.kind === "extra" || !candidate.kids);
+          const candidate = rows.find(
+            (x) => x.id === i && ["item", "extra"].includes(x.kind),
+          );
+          const legacy =
+            candidate && (candidate.kind === "extra" || !candidate.kids);
           // Keep historical preorders unchanged when an existing booking is edited.
-          check(!legacy || Number(old?.cart?.[i]) === qty, "При резервация се избира само детско меню.");
+          check(
+            !legacy || Number(old?.cart?.[i]) === qty,
+            "При резервация се избира само детско меню.",
+          );
           const item = legacy ? candidate : available("item", i);
           if (item.kind === "item" && item.kids) menuCount += qty;
           lines.push({ name: item.name, qty, sum: item.price * qty });
@@ -512,33 +531,50 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         const slots: Row[] = [];
         if (!site.closed && !h.closed && d >= day())
           for (let m = h.open * 60; m <= (h.close - duration) * 60; m += 30) {
-            const time =
-              String(Math.floor(m / 60)).padStart(2, "0") +
-              ":" +
-              (m % 60 ? "30" : "00");
+            const time = timeLabel(m);
             const b = {
               id: time,
               kind: "slot",
               begin: m - s.prep,
               finish: m + duration * 60 + s.clean,
               seats,
-              tables: Math.ceil(seats / 6),
+              tables: Math.ceil(seats / SEATS_PER_TABLE),
             };
+            const availableSeats =
+              d + "T" + time > now()
+                ? bookableSeats(partySpace(active, b.begin, b.finish, s))
+                : 0;
             slots.push({
               ...b,
-              free: d + "T" + time > now() && free(active, b, s),
+              endTime: timeLabel(m + duration * 60),
+              availableSeats,
+              free: kids >= minimum && availableSeats >= seats,
             });
           }
         if (action === "slots")
-          return { slots, total, lines, notice: s.notice, menuRequired, menuCount };
-        check(!menuRequired || menuCount >= kids, "За 10 или повече деца изберете детско меню за всяко дете.");
+          return {
+            slots,
+            total,
+            lines,
+            notice: s.notice,
+            minimum,
+            menuRequired,
+            menuCount,
+          };
+        check(
+          !menuRequired || menuCount >= kids,
+          "За 10 или повече деца изберете детско меню за всяко дете.",
+        );
         const slot = slots.find((x) => x.id === a.time && x.free);
         check(slot, "Часът вече не е наличен.");
         check(total === a.total, "Цените са променени. Проверете сумата.");
         const dt = new Date(d + "T" + slot.id + "Z");
         dt.setUTCHours(dt.getUTCHours() - s.notice);
         const r: Row = {
-          ...slot,
+          begin: slot.begin,
+          finish: slot.finish,
+          seats,
+          tables: slot.tables,
           attempt: old?.attempt || 0,
           kind: "booking",
           id: old?.id || id(),

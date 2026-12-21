@@ -337,6 +337,25 @@ try {
         .getByRole("button", { name: "Продължи" })
         .click({ timeout: 15000 });
       await p.getByRole("heading", { name: "Свободен час" }).waitFor();
+      const slots = p.locator(".party-slots");
+      await p
+        .locator('.party-slots[aria-busy="false"]')
+        .waitFor({ timeout: 15000 });
+      if (await slots.locator("button").count()) {
+        assert.match(
+          await slots.locator("b").first().innerText(),
+          /^\d\d:\d\d–\d\d:\d\d$/,
+        );
+        assert.match(
+          await slots.locator("span").first().innerText(),
+          /^(Заето|\d+ (места|място))$/,
+        );
+        assert.ok(
+          await p.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+      }
     }
     if (path === "prices/")
       await p.locator(".tariff .age-link").first().waitFor();

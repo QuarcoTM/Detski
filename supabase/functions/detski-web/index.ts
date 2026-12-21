@@ -14,7 +14,7 @@ const headers = {
 };
 const json = (data, status = 200) => Response.json(data, { headers, status });
 const list = () =>
-  transact(async ({ rows }) => catalog(rows), false, [...exposed, "visit"]);
+  transact(async ({ rows }) => catalog(rows), false, [...exposed, "visit", "settings"]);
 async function media(name: string, body?: ArrayBuffer) {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   return fetch(

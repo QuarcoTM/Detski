@@ -63,6 +63,7 @@ export default async function Page({ params }: Args) {
     redirect("/profile?admin=1");
   const rows = await transact(async ({ rows }) => catalog(rows), false, [
     ...exposed,
+    "settings",
     "visit",
   ]);
   const s = rows.find((r) => r.kind === "site")!;
