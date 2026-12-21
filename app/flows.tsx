@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Rows, Row, money, day } from "../lib/model";
 import QRCode from "qrcode";
+import { Sunshine } from "./identity";
+import { ArrowRight, CakeSlice, CalendarDays, UsersRound } from "lucide-react";
 export async function api(action: string, params: object = {}) {
   const res = await siteFetch("/api", {
     method: "POST",
@@ -308,7 +310,9 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
     <>
       <div className="line">
         <h1>Запази рожден ден</h1>
-        <Link href="/track">Проследи заявка →</Link>
+        <Link className="more" href="/track">
+          Проследи заявка <ArrowRight size={19} />
+        </Link>
       </div>
       <div className="grid2">
         <div className="panel">
@@ -469,12 +473,21 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
           </div>
         </div>
         <div>
-          <div className="panel">
-            <h3>Вашият празник</h3>
+          <div className="panel party-summary">
+            <h3>
+              <CakeSlice />
+              Вашият празник
+            </h3>
             <p>
-              {data.date} · {data.time} · {data.duration} ч.
+              <CalendarDays size={18} />
+              {data.date.split("-").reverse().join(".")}
+              {data.time ? " · " + data.time : ""} · {data.duration} ч.
             </p>
-            {data.kids} деца · {data.adults} възрастни
+            <p>
+              <UsersRound size={18} />
+              {data.kids} {data.kids === 1 ? "дете" : "деца"} · {data.adults}{" "}
+              {data.adults === 1 ? "възрастен" : "възрастни"}
+            </p>
             {quote?.lines.map((l: Row, i: number) => (
               <div className="line" key={i}>
                 {l.name} × {l.qty}
@@ -508,12 +521,16 @@ export function Food({ rows }: { rows: Rows }) {
   return (
     <>
       <h1>Меню {table && "· " + table.name}</h1>
+      {!table && (
+        <p className="intro">{rows.find((x) => x.kind === "site")?.food}</p>
+      )}
       <div className="chips">
         {[
           { id: "", name: "Всички" },
           ...rows.filter((x) => x.kind === "category"),
         ].map((r) => (
           <button
+            aria-pressed={cat === r.id}
             className={cat === r.id ? "on" : ""}
             key={r.id}
             onClick={() => pick(r.id)}
@@ -619,7 +636,27 @@ export function Events({ rows, compact }: { rows: Rows; compact?: boolean }) {
           />
         </label>
       )}
-      {!events.length && <p>Няма обявени предстоящи събития за периода.</p>}
+      {!events.length && (
+        <div className="events-empty">
+          <Sunshine />
+          <div>
+            <h2>
+              {month
+                ? "Няма обявени събития за месеца"
+                : "Все още няма обявени събития"}
+            </h2>
+            {month ? (
+              <button className="more" onClick={() => set("")}>
+                Виж всички месеци <ArrowRight size={18} />
+              </button>
+            ) : (
+              <Link className="more" href="/zones">
+                Разгледайте зоните за свободна игра <ArrowRight size={18} />
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
       <div className="cards">
         {events.map((x) => (
           <div className="panel" key={x.id}>

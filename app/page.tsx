@@ -35,11 +35,21 @@ export async function generateMetadata({ params }: Args) {
   return {
     title,
     description: s.text,
+    icons: { icon: s.logo || "/bear.svg" },
     alternates: { canonical: base + "/" + p.join("/") },
     openGraph: {
       title,
       description: s.text,
-      images: [new URL(s.image, base).href],
+      locale: "bg_BG",
+      siteName: s.name + " · Кюстендил",
+      images: [
+        new URL(
+          s.image === "/play.webp" && s.name === "Детски център" && !s.logo
+            ? "/kyustendil.jpg"
+            : s.image,
+          base,
+        ).href,
+      ],
     },
     robots: {
       index: !s.sample && !["admin", "profile", "track"].includes(p[0]),

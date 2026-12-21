@@ -38,12 +38,18 @@ try {
     "contacts/",
     "parties/",
     "gallery/",
+    "zone/z0/",
     "zone/z1/",
+    "zone/z2/",
     "menu/",
     "birthday/",
     "events/",
     "admin/",
     "legal/l0/",
+    "legal/l1/",
+    "legal/l2/",
+    "legal/l3/",
+    "profile/",
     "track/",
   ]) {
     const res = await p.goto(site + path, { waitUntil: "domcontentloaded" });
@@ -59,9 +65,31 @@ try {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    const footer = p.locator("footer.foot");
+    await footer.waitFor();
+    assert.equal(await footer.locator(".directory").count(), 3);
+    assert.notEqual(
+      await footer.evaluate((el) => getComputedStyle(el).backgroundColor),
+      await p
+        .locator("body")
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+    );
     if (!path) {
+      await p.evaluate(() => document.fonts.ready);
+      assert.ok(
+        await p
+          .locator(".mast .brand")
+          .evaluate(
+            (el) =>
+              el.getBoundingClientRect().right <
+              document.querySelector(".end-nav").getBoundingClientRect().left,
+          ),
+      );
+      await p.locator(".foot .fine button").click();
+      await p.getByRole("button", { name: "Запази", exact: true }).click();
+      await p.evaluate(() => window.scrollTo(0, 0));
       await p.locator(".scene img").evaluate((img) => img.decode());
-      await p.screenshot({ path: ".data-pages-mobile.png" });
+      await p.screenshot({ path: ".data-pages-mobile.png", fullPage: true });
       await p.locator(".toggle svg").click();
       await p
         .locator('nav.show a[href="/Detski/zones/"]')
@@ -69,10 +97,25 @@ try {
       await p.locator(".toggle svg").click();
       await p.locator("nav").waitFor({ state: "hidden" });
       await p.setViewportSize({ width: 1440, height: 950 });
-      await p.screenshot({ path: ".data-pages-desktop.png" });
+      await p.screenshot({ path: ".data-pages-desktop.png", fullPage: true });
     }
     if (path === "admin/") assert.match(p.url(), /profile/);
-    if (path === "birthday/") await p.getByText("Продължи").waitFor();
+    if (path === "birthday/") {
+      await p.locator(".party-summary").waitFor();
+      await p
+        .getByRole("button", { name: "Продължи" })
+        .click({ timeout: 15000 });
+      await p.getByRole("heading", { name: "Свободен час" }).waitFor();
+    }
+    if (path === "prices/")
+      await p.locator(".tariff .age-link").first().waitFor();
+    if (path === "menu/") {
+      await p.locator(".chips button").nth(1).click();
+      assert.equal(
+        await p.locator(".chips button").nth(1).getAttribute("aria-pressed"),
+        "true",
+      );
+    }
   }
   assert.deepEqual(errors, []);
 } finally {

@@ -10,6 +10,9 @@ import {
   Clock,
   Menu,
   MapPin,
+  Mail,
+  Phone,
+  LockKeyhole,
   UserRound,
   X,
 } from "lucide-react";
@@ -74,20 +77,32 @@ export default function Client({
   const prices = (zone?: string) =>
     list("rate")
       .filter((r) => !zone || r.zone === zone)
-      .map((r) => (
-        <div key={r.id} className="line">
-          <div>
-            <b>
-              {rows.find((x) => x.id === r.zone)?.age} · {r.name}
-            </b>
-            <p>
-              {r.minutes} мин · след това {money(r.fee)} за всеки започнати{" "}
-              {r.step} мин
-            </p>
+      .map((r) => {
+        const area = list("zone").find((x) => x.id === r.zone);
+        return (
+          <div key={r.id} className="line tariff">
+            {area && (
+              <Link
+                href={"/zone/" + area.id}
+                className="age-link"
+                style={{ background: area.color }}
+              >
+                {area.age}
+                <ArrowUpRight size={17} />
+              </Link>
+            )}
+            <div>
+              <b>
+                {r.name} · {r.minutes} мин
+              </b>
+              <p>
+                След това {money(r.fee)} за всеки започнати {r.step} мин
+              </p>
+            </div>
+            <strong>{money(r.price)}</strong>
           </div>
-          <strong>{money(r.price)}</strong>
-        </div>
-      ));
+        );
+      });
 
   if (route === "admin") return <Admin rows={rows} />;
   const current =
@@ -110,7 +125,13 @@ export default function Client({
   return (
     <div
       className="public"
-      style={{ "--ink": s.green, "--yellow": s.accent } as React.CSSProperties}
+      style={
+        {
+          "--ink": s.green,
+          "--yellow": s.accent,
+          "--landscape": "url(" + imagePath("/valley.svg") + ")",
+        } as React.CSSProperties
+      }
     >
       <header className="mast">
         <Brand site={s} />
@@ -158,16 +179,34 @@ export default function Client({
         ) : (
           <div className={"wrap sub page-" + route}>
             {s.sample &&
-              ["menu", "prices", "parties", "birthday", "contacts"].includes(
-                route,
-              ) && <small className="sample-note">Примерни данни и цени</small>}
+              [
+                "menu",
+                "prices",
+                "parties",
+                "birthday",
+                "contacts",
+                "events",
+              ].includes(route) && (
+                <small className="sample-note">
+                  {route === "contacts"
+                    ? "Примерно работно време"
+                    : "Примерни данни и цени"}
+                </small>
+              )}
             <div className="crumb">
               <Link href="/">Начало</Link>
               <span>/</span>
               {route === "zone" ? (
-                <Link href="/zones">Детски зони</Link>
+                <>
+                  <Link href="/zones">Детски зони</Link>
+                  <span>/</span>
+                  {z?.age}
+                </>
               ) : route === "birthday" ? (
-                <Link href="/parties">Рождени дни</Link>
+                <>
+                  <Link href="/parties">Рождени дни</Link>
+                  <span>/</span>Резервация
+                </>
               ) : (
                 sections[route] ||
                 z?.name ||
@@ -184,6 +223,10 @@ export default function Client({
             {route === "zones" ? (
               <>
                 <h1>Детски зони</h1>
+                <p className="intro">
+                  Изберете възрастова група, за да видите заниманията, правилата
+                  и цените за игра.
+                </p>
                 <div className="grid3">
                   {list("zone").map((r) => (
                     <a
@@ -256,6 +299,9 @@ export default function Client({
                   </div>
                   <img src={image("party")} alt="Рожден ден с торта и балони" />
                 </section>
+                {packages.length > 0 && (
+                  <h2 className="package-title">Парти пакети</h2>
+                )}
                 <div className="cards">
                   {packages.map((r) => (
                     <a
@@ -326,6 +372,12 @@ export default function Client({
             ) : route === "gallery" ? (
               <>
                 <h1>Галерия</h1>
+                {s.sample && (
+                  <p>
+                    Визуализации на концепцията за центъра. Реалните снимки
+                    предстоят.
+                  </p>
+                )}
                 {gallery([
                   ...list("gallery"),
                   ...["play", "party", "kitchen", "rooms"]
@@ -426,25 +478,83 @@ export default function Client({
           </div>
         )}
       </main>
-      <footer className="foot">
-        {s.sample && (
-          <small>
-            Примерни цени, данни и визуализации. Очакват потвърждение.
-          </small>
-        )}
-        <div className="foot-main">
-          <Brand site={s} />
-          {more.map(link)}
-          <Link href="/contacts">Контакти</Link>
-        </div>
-        <div className="fine">
-          {list("legal").map((x) => (
-            <a key={x.id} href={sitePath("/legal/" + x.id)}>
-              {x.name}
-            </a>
-          ))}
-          <button onClick={() => consent(true)}>Бисквитки</button>
-          <Link href="/admin">Екип</Link>
+      <footer className="foot" aria-label="Информация за центъра">
+        <div className="foot-inner">
+          <div className="foot-main">
+            <div className="signature">
+              <Brand site={s} />
+              <p>Семейно място за игри, рождени дни и срещи в Кюстендил.</p>
+              <Link className="btn yellow" href="/birthday">
+                <CalendarDays size={18} />
+                Запази рожден ден
+              </Link>
+            </div>
+            <div className="directory">
+              <h2>Открийте</h2>
+              <Link href="/zones">Детски зони</Link>
+              <Link href="/parties">Рождени дни</Link>
+              <Link href="/menu">Кухня и бар</Link>
+              <Link href="/events">Събития</Link>
+              <Link href="/gallery">Галерия</Link>
+            </div>
+            <div className="directory">
+              <h2>За родителите</h2>
+              <Link href="/prices">Цени за игра</Link>
+              <Link href="/hall">Общата зала</Link>
+              <Link href="/faq">Чести въпроси</Link>
+              <Link href="/track">Моята резервация</Link>
+              <Link href="/profile">Моят профил</Link>
+            </div>
+            <div className="directory visit-us">
+              <h2>Планирайте посещение</h2>
+              <Link href="/contacts">
+                <MapPin size={19} />
+                Кюстендил{s.address ? ", " + s.address : ""}
+              </Link>
+              {s.phone && (
+                <a href={"tel:" + s.phone}>
+                  <Phone size={18} />
+                  {s.phone}
+                </a>
+              )}
+              {s.email && (
+                <a href={"mailto:" + s.email}>
+                  <Mail size={18} />
+                  {s.email}
+                </a>
+              )}
+              {(s.hours || s.closed) && (
+                <Link href="/contacts">
+                  <Clock size={18} />
+                  {s.closed
+                    ? "Временно затворено"
+                    : (s.sample ? "Примерно · " : "") + s.hours}
+                </Link>
+              )}
+              <Link className="contact-link" href="/contacts">
+                Контакти и работно време
+                <ArrowRight size={17} />
+              </Link>
+            </div>
+          </div>
+          <div className="fine">
+            <span>
+              © {new Date().getFullYear()} {s.name} · Кюстендил
+            </span>
+            {list("legal").map((x) => (
+              <a key={x.id} href={sitePath("/legal/" + x.id)}>
+                {x.name}
+              </a>
+            ))}
+            <button onClick={() => consent(true)}>Бисквитки</button>
+            <Link href="/admin">
+              <LockKeyhole size={14} />
+              Екип
+            </Link>
+          </div>
+          {s.sample && (
+            <small>Цените, работното време и изображенията са примерни.</small>
+          )}
         </div>
       </footer>
       {pic && (

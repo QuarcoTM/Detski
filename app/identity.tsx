@@ -10,141 +10,78 @@ import { Row, Rows } from "../lib/model";
 import { imagePath, sitePath } from "../lib/site-path";
 
 export function Brand({ site }: { site: Row }) {
-  const words = site.name.split(" ");
   return (
     <a className="brand" href={sitePath("/")}>
       <img alt="" src={imagePath(site.logo || "/bear.svg")} />
       <span>
-        {words[0]}
-        {words.length > 1 && (
-          <>
-            <br />
-            {words.slice(1).join(" ")}
-          </>
-        )}
+        {site.name}
+        <em>Кюстендил</em>
       </span>
     </a>
   );
 }
-function Drawing({ type }: { type: string }) {
+
+export function Sunshine() {
   return (
-    <svg
-      aria-hidden="true"
-      className="drawing"
-      viewBox="0 0 120 110"
-      fill="none"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {type === "zones" ? (
-        <>
-          <path
-            d="M27 92V38q0-12 11-12h14q9 0 11 12l6 54M27 53h29M27 71h31"
-            stroke="#356ca4"
-            strokeWidth="7"
-          />
-          <path
-            d="M31 34Q47 27 57 42c17 25 15 38 41 38q9 1 9 10L78 94C49 87 49 45 31 34"
-            fill="#ffb737"
-          />
-          <path
-            d="M48 33c14-6 22 3 29 18q13 28 31 27L92 87Q74 89 60 59Z"
-            fill="#ffde78"
-          />
-          <path
-            d="M31 34Q47 27 57 42c17 25 15 45 43 44M50 33q15-4 23 13c9 20 17 33 33 32"
-            stroke="#f17b50"
-            strokeWidth="6"
-          />
-          <circle cx="26" cy="89" r="15" fill="#fff9ee" />
-          <path
-            d="M26 74a15 15 0 0 0-13 22q3-14 13-22m0 0q15 11 8 28a15 15 0 0 0-8-28"
-            fill="#fa7965"
-          />
-          <path d="M26 74q5 14-7 28a15 15 0 0 0 8 2q8-16-1-30" fill="#5c9ad0" />
-          <circle cx="83" cy="31" r="5" fill="#ff8e64" />
-          <path
-            d="M12 43l-6-4m6-5-3-7M63 16l5-8"
-            stroke="#389572"
-            strokeWidth="4"
-          />
-        </>
-      ) : type === "parties" ? (
-        <>
-          <path
-            d="M25 57q1-12 35-12t35 12v31q-1 12-35 12T25 88Z"
-            fill="#f5897a"
-          />
-          <path d="M25 74q34 12 70 0v9q-34 11-70 0Z" fill="#ffdc72" />
-          <path
-            d="M25 55c-2-15 72-15 70 0v7q-3 9-9 3c-7-8-5 11-13 9s-4-9-11-9-3 8-11 7-5-10-12-10c-6 0-6 9-11 6q-4-2-3-13Z"
-            fill="#fff9df"
-          />
-          <path
-            d="M39 50V32m21 20V28m20 22V32"
-            stroke="#4aa68b"
-            strokeWidth="7"
-          />
-          <path
-            d="M36 40l6-3m15 6 6-3m14 0 6-3"
-            stroke="white"
-            strokeWidth="2"
-          />
-          {[39, 60, 80].map((x, i) => (
-            <path
-              key={x}
-              transform={"translate(" + x + " " + (i === 1 ? 10 : 14) + ")"}
-              d="M0 13Q-9 11 1 0q10 12-1 13"
-              fill="#f49b20"
-            />
-          ))}
-          <path
-            d="M18 45l-6-2m10-7-3-7m78 10 5-6"
-            stroke="#b167a1"
-            strokeWidth="4"
-          />
-          <circle cx="105" cy="58" r="4" fill="#fb725b" />
-          <circle cx="13" cy="72" r="4" fill="#ffb633" />
-        </>
-      ) : (
-        <>
-          <path d="M17 90q28 14 67 5 12-3 8-8H17" fill="#78a8c9" />
-          <path
-            d="M76 51q31-3 17 17-5 7-20 6"
-            stroke="#f9aa36"
-            strokeWidth="8"
-          />
-          <path d="M13 44q1 48 34 48t34-48Z" fill="#ffba48" />
-          <ellipse cx="47" cy="44" rx="34" ry="9" fill="#ffdf91" />
-          <ellipse cx="47" cy="45" rx="29" ry="5.6" fill="#995736" />
-          <path
-            d="M34 61v3m24-3v3M41 69q6 8 12 0"
-            stroke="#243f38"
-            strokeWidth="3.5"
-          />
-          <path
-            d="M36 28c6-9-8-11 0-20m14 18c6-8-6-8 0-15"
-            stroke="#9d7db6"
-            strokeWidth="4"
-          />
-          <circle cx="90" cy="85" r="18" fill="#cc823d" />
-          <circle cx="89" cy="82" r="18" fill="#edaa62" />
-          {[
-            [78, 81],
-            [85, 89],
-            [92, 73],
-            [97, 84],
-            [85, 75],
-            [96, 93],
-          ].map(([x, y]) => (
-            <circle key={x} cx={x} cy={y} r="2.6" fill="#774831" />
-          ))}
-          <path d="M89 25l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" fill="#ff8465" />
-        </>
-      )}
+    <svg className="sunshine" aria-hidden="true" viewBox="0 0 124 124">
+      <g fill="none" stroke="#f8ae26" strokeWidth="5.6" strokeLinecap="round">
+        <path d="M56 3l2 11M87 7l-4 12m26 7-10 9m21 19-12 2m9 29-11-5m-6 28-8-10m-21 22-2-12m-29 9 5-11m-29-6 11-9M4 71l12-1M7 39l12 5m5-30 10 10" />
+      </g>
+      <path
+        d="M23 58c2-24 19-37 40-36 25 0 41 17 40 40-1 26-18 40-41 40-25-1-42-17-39-44"
+        fill="#ffce47"
+      />
+      <g fill="#203f38">
+        <ellipse cx="46" cy="56" rx="3.1" ry="5.2" />
+        <ellipse cx="79" cy="56" rx="3.1" ry="5.2" />
+      </g>
+      <path
+        d="M54 68q9 13 18 0"
+        fill="none"
+        stroke="#203f38"
+        strokeWidth="3.7"
+        strokeLinecap="round"
+      />
+      <path
+        d="M37 67h5m41-1h5"
+        stroke="#fa9260"
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
+
+function Flight() {
+  return (
+    <svg className="flight" aria-hidden="true" viewBox="0 0 254 110">
+      <path
+        d="M4 53C64 125 142 122 131 68C126 41 85 61 108 85Q132 110 192 46"
+        fill="none"
+        stroke="#387a81"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeDasharray="6 9"
+      />
+      <path
+        d="M166 23L250 3 214 73 197 46Z"
+        fill="#a2d9ec"
+        stroke="#215554"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M250 3L193 34 180 62 201 46Z"
+        fill="#559fc0"
+        stroke="#215554"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      <path d="M202 45L250 3" stroke="#215554" strokeWidth="3" />
+    </svg>
+  );
+}
+
 export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
   const [index, show] = useState(0);
   const visual = (id: string) =>
@@ -155,7 +92,7 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
       copy: site.text,
       img: site.image,
       alt: "Две деца се смеят в басейн с цветни топки",
-      label: "Кюстендил, България",
+      label: "Семеен детски център в Кюстендил",
       path: "birthday",
       cta: "Запази рожден ден",
       other: "zones",
@@ -173,7 +110,7 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
       secondary: "Виж пакетите",
     },
     {
-      title: "Време за |вашето кафе.",
+      title: "Време за |кафе.",
       copy: "Докато децата играят, съберете се около масата за нещо вкусно от кухнята и бара.",
       img: visual("kitchen"),
       alt: "Капучино и палачинки в семейно кафе",
@@ -184,7 +121,7 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
       secondary: "Виж общата зала",
     },
     {
-      title: "Всяка възраст |си има игра.",
+      title: "За всекиго |има игра.",
       copy: "Открийте трите детски зони и изберете откъде да започне вашето приключение.",
       img: visual("rooms"),
       alt: "Светъл детски кът с дървени къщички",
@@ -204,14 +141,6 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
         aria-label="Детски център в Кюстендил"
         aria-roledescription="Карусел"
       >
-        <div className="scene">
-          <img
-            key={slide.img}
-            src={imagePath(slide.img)}
-            fetchPriority="high"
-            alt={slide.alt}
-          />
-        </div>
         <div className="cover-copy" aria-live="polite">
           <div className="local">
             {index === 0 && <MapPin size={18} strokeWidth={2.5} />}
@@ -222,18 +151,21 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
             {parts[1] && (
               <>
                 <br />
-                <span>{parts[1]}</span>
+                <span>
+                  {parts[1]}
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 290 24"
+                    preserveAspectRatio="none"
+                  >
+                    <path
+                      d="M4 15Q137-12 284 13Q292 15 283 19Q147 7 6 22Q-3 21 4 15Z"
+                      fill="#ffca48"
+                    />
+                  </svg>
+                </span>
               </>
             )}
-            <svg className="sketch" aria-hidden="true" viewBox="0 0 70 74">
-              <path
-                d="M12 36l-2-26m15 33L45 9M36 55l27-11"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="7"
-                strokeLinecap="round"
-              />
-            </svg>
           </h1>
           <p>{slide.copy}</p>
           <div className="hero-links">
@@ -247,65 +179,81 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
             </a>
             <a className="explore" href={sitePath("/" + slide.other)}>
               {slide.secondary}
-              <ArrowRight size={20} />
+              <ArrowRight size={19} />
             </a>
           </div>
         </div>
-        <svg className="heart" aria-hidden="true" viewBox="0 0 104 96">
-          <path
-            d="M54 83C-25 43 16 -14 46 35C58 -15 134 16 54 83Z"
-            fill="none"
-            stroke="#fff9e9"
-            strokeWidth="6"
-            strokeLinejoin="round"
+        <div className="scene" data-slide={index}>
+          <svg width="0" height="0" aria-hidden="true" className="mask-def">
+            <defs>
+              <clipPath id="cloud" clipPathUnits="objectBoundingBox">
+                <path d="M.017 .486C.043 .386 .007 .273 .131 .179C.208 .119 .274 .149 .352 .08C.455 -.013 .621 -.02 .716 .065C.792 .133 .89 .072 .961 .236C1.022 .377 .966 .455 .991 .598C1.025 .823 .87 .95 .739 .934C.613 .92 .585 1 .421 .996C.267 .992 .259 .906 .171 .875C.04 .828 -.033 .676 .017 .486Z" />
+              </clipPath>
+            </defs>
+          </svg>
+          <img
+            key={slide.img}
+            src={imagePath(slide.img)}
+            fetchPriority="high"
+            alt={slide.alt}
           />
-        </svg>
-        <div className="controls">
-          <div className="pager">
+          <Sunshine />
+          <Flight />
+          <svg className="rays" aria-hidden="true" viewBox="0 0 69 70">
+            <path
+              d="M8 32L17 6m5 38 29-26M36 59l26-4"
+              fill="none"
+              stroke="#fb7654"
+              strokeWidth="7"
+              strokeLinecap="round"
+            />
+          </svg>
+          <div className="controls">
+            <button
+              type="button"
+              aria-label="Предишна снимка"
+              onClick={() => show((index + slides.length - 1) % slides.length)}
+            >
+              <ArrowLeft size={18} />
+            </button>
             {slides.map((slide, i) => (
               <button
+                key={i}
+                className="dot"
                 type="button"
                 aria-label={slide.label}
                 aria-pressed={i === index}
-                key={i}
                 onClick={() => show(i)}
               />
             ))}
-          </div>
-          <div className="arrows">
-            {[-1, 1].map((n) => (
-              <button
-                type="button"
-                key={n}
-                aria-label={n === 1 ? "Следваща снимка" : "Предишна снимка"}
-                onClick={() =>
-                  show((index + slides.length + n) % slides.length)
-                }
-              >
-                {n === 1 ? <ArrowRight /> : <ArrowLeft />}
-              </button>
-            ))}
+            <button
+              type="button"
+              aria-label="Следваща снимка"
+              onClick={() => show((index + 1) % slides.length)}
+            >
+              <ArrowRight size={18} />
+            </button>
           </div>
         </div>
       </section>
-      <div className="portals">
+      <section className="portals" aria-label="Разгледайте центъра">
         {[
-          ["zones", "Детски зони", "От 0 до 8+ години"],
-          ["parties", "Рождени дни", "Пакети и празненства"],
-          ["menu", "Кухня и бар", "Храна и напитки"],
-        ].map(([path, title, copy]) => (
+          ["zones", "Детски зони", "0–3 г. · 3–8 г. · 8+ г.", "rooms"],
+          ["parties", "Рождени дни", "Пакети за празника", "party"],
+          ["menu", "Кухня и бар", "Храна и напитки", "kitchen"],
+        ].map(([path, title, copy, photo]) => (
           <a href={sitePath("/" + path)} className="portal" key={path}>
-            <Drawing type={path} />
             <div>
               <h2>{title}</h2>
               <p>{copy}</p>
+              <span>
+                <ArrowUpRight size={21} />
+              </span>
             </div>
-            <span>
-              <ArrowUpRight size={22} />
-            </span>
+            <img src={imagePath(visual(photo))} alt="" />
           </a>
         ))}
-      </div>
+      </section>
     </div>
   );
 }
