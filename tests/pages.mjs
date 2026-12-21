@@ -17,6 +17,67 @@ try {
     if (r.url().endsWith("?catalog")) catalogs++;
     if (r.resourceType() === "document") documents++;
   });
+  async function checkCall() {
+    const button = p.locator(".mast .call");
+    assert.equal(await button.innerText(), "Набери");
+    const link = await button.getAttribute("href");
+    if (link) {
+      assert.match(link, /^tel:\+?\d{7,15}$/);
+      assert.equal(await p.locator(".foot .call").getAttribute("href"), link);
+    } else {
+      await button.click();
+      const notice = p.locator(".call-note");
+      await notice.waitFor({ timeout: 3000 });
+      assert.match(await notice.innerText(), /няма обявен телефонен номер/);
+      await notice.getByRole("button").click();
+      await notice.waitFor({ state: "hidden" });
+    }
+  }
+  async function checkSwipe() {
+    for (const [direction, index] of [
+      [-1, 1],
+      [1, 0],
+    ]) {
+      await p.emulateMedia({
+        reducedMotion: index ? "no-preference" : "reduce",
+      });
+      await p.locator(".photos").evaluate((target, direction) => {
+        for (const [type, x] of [
+          ["touchstart", 180],
+          ["touchend", 180 + direction * 100],
+        ]) {
+          const point = new Touch({
+            identifier: 1,
+            target,
+            clientX: x,
+            clientY: 150,
+          });
+          target.dispatchEvent(
+            new TouchEvent(type, {
+              bubbles: true,
+              touches: type === "touchstart" ? [point] : [],
+              changedTouches: [point],
+            }),
+          );
+        }
+      }, direction);
+      await p.waitForFunction(
+        (i) =>
+          document
+            .querySelectorAll(".photos img")
+            [i].getAttribute("aria-hidden") === "false",
+        index,
+        { timeout: 3500 },
+      );
+      assert.equal(
+        await p
+          .locator(".art .plane")
+          .evaluate((el) => getComputedStyle(el).animationName),
+        index ? "glide" : "none",
+      );
+    }
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+  }
   async function checkHero() {
     await p
       .locator(".scene img")
@@ -125,6 +186,10 @@ try {
               document.querySelector(".end-nav").getBoundingClientRect().left,
           ),
       );
+      await checkCall();
+      await checkSwipe();
+      await p.locator(".valley").scrollIntoViewIfNeeded();
+      await p.locator(".valley.entered").waitFor({ timeout: 3500 });
       await p.locator(".foot .fine button").click();
       await p.getByRole("button", { name: "Запази", exact: true }).click();
       await p.evaluate(() => window.scrollTo(0, 0));
@@ -138,6 +203,15 @@ try {
       await p.locator(".toggle svg").click();
       await p.locator("nav").waitFor({ state: "hidden" });
       await p.setViewportSize({ width: 1440, height: 950 });
+      await checkCall();
+      assert.ok(
+        await p.locator(".mast").evaluate((el) => {
+          const [brand, nav, end] = [".brand", "nav", ".end-nav"].map(
+            (selector) => el.querySelector(selector).getBoundingClientRect(),
+          );
+          return nav.left - brand.right > 14 && end.left - nav.right > 14;
+        }),
+      );
       await checkHero();
       await p.waitForTimeout(460);
       await p.screenshot({ path: ".data-pages-desktop.png", fullPage: true });

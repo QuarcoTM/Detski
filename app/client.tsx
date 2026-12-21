@@ -11,9 +11,7 @@ import {
   Menu,
   MapPin,
   Mail,
-  Phone,
   LockKeyhole,
-  UserRound,
   X,
 } from "lucide-react";
 import { Rows, Row, money, day, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/model";
@@ -21,6 +19,9 @@ import { links, more, sections } from "../lib/routes";
 import { Brand, Home } from "./identity";
 import { Birthday, Food, Profile, Events, SameDay } from "./flows";
 import Admin from "./admin";
+import { CallButton, CallNotice } from "./call";
+import { useEntrances } from "./motion";
+import { Valley } from "./valley";
 const url = (key: string) => sitePath(key === "home" ? "/" : "/" + key);
 export default function Client({
   rows,
@@ -33,6 +34,7 @@ export default function Client({
   id?: string;
   pendingTitle?: string;
 }) {
+  const container = useEntrances(route, pendingTitle);
   const list = (k: string) => rows.filter((r) => r.kind === k),
     s = list("site")[0],
     z = rows.find((x) => x.id === id);
@@ -124,11 +126,11 @@ export default function Client({
   return (
     <div
       className="public"
+      ref={container}
       style={
         {
           "--ink": s.green,
           "--yellow": s.accent,
-          "--landscape": "url(" + imagePath("/valley.svg") + ")",
         } as React.CSSProperties
       }
     >
@@ -139,23 +141,22 @@ export default function Client({
           aria-label="Основна навигация"
           className={open ? "show" : ""}
         >
-          {links.map(link)}
-          <Link className="mobile" href="/profile">
-            Профил
+          <Link className="mobile menu-reserve" href="/birthday">
+            Запази рожден ден
           </Link>
+          {links.map(link)}
           <div className="extra-nav">
             <button onClick={() => expand(!expanded)} aria-expanded={expanded}>
               Още <ChevronDown size={16} />
             </button>
             <div className={expanded ? "extras expanded" : "extras"}>
               {more.map(link)}
+              {link(["profile", "Моят профил"])}
             </div>
           </div>
         </nav>
         <div className="end-nav">
-          <Link className="profile-link" aria-label="Профил" href="/profile">
-            <UserRound size={23} />
-          </Link>
+          <CallButton phone={s.phone} />
           <Link className="btn reserve" href="/birthday">
             <CalendarDays size={18} />
             Резервирай
@@ -408,11 +409,7 @@ export default function Client({
                     <p>
                       {s.address || "Точният адрес предстои да бъде обявен."}
                     </p>
-                    {s.phone && (
-                      <a className="more" href={"tel:" + s.phone}>
-                        {s.phone}
-                      </a>
-                    )}
+                    <CallButton phone={s.phone} showNumber />
                     {s.email && (
                       <a className="more" href={"mailto:" + s.email}>
                         {s.email}
@@ -469,6 +466,7 @@ export default function Client({
         )}
       </main>
       <footer className="foot" aria-label="Информация за центъра">
+        <Valley />
         <div className="foot-inner">
           <div className="foot-main">
             <div className="signature">
@@ -501,12 +499,7 @@ export default function Client({
                 <MapPin size={19} />
                 Кюстендил{s.address ? ", " + s.address : ""}
               </Link>
-              {s.phone && (
-                <a href={"tel:" + s.phone}>
-                  <Phone size={18} />
-                  {s.phone}
-                </a>
-              )}
+              <CallButton phone={s.phone} showNumber />
               {s.email && (
                 <a href={"mailto:" + s.email}>
                   <Mail size={18} />
@@ -547,6 +540,7 @@ export default function Client({
           )}
         </div>
       </footer>
+      <CallNotice />
       {pic && (
         <div role="dialog" className="overlay" onClick={() => zoom("")}>
           <button aria-label="Затвори">

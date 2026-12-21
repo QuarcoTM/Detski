@@ -6,13 +6,8 @@ import { useEffect, useState } from "react";
 import { Rows, Row, money, day, tomorrow, phoneOnly, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/model";
 import QRCode from "qrcode";
 import { Sunshine } from "./identity";
-import {
-  ArrowRight,
-  CakeSlice,
-  CalendarDays,
-  UsersRound,
-  Phone,
-} from "lucide-react";
+import { CallButton } from "./call";
+import { ArrowRight, CakeSlice, CalendarDays, UsersRound } from "lucide-react";
 export async function api(action: string, params: object = {}) {
   const res = await siteFetch("/api", {
     method: "POST",
@@ -154,14 +149,10 @@ function Pick({
 }
 export function SameDay({ phone }: { phone?: string }) {
   return (
-    <p className="same-day">
-      {phoneOnly}{" "}
-      {phone?.trim() && (
-        <a href={"tel:" + phone.replace(/[^+0-9]/g, "")}>
-          <Phone size={16} /> {phone}
-        </a>
-      )}
-    </p>
+    <div className="same-day">
+      <span>{phoneOnly}</span>
+      <CallButton phone={phone} />
+    </div>
   );
 }
 export function Birthday({

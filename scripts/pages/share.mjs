@@ -42,7 +42,7 @@ try {
     .cover h1{font-size:73px}
     .cover p{font-size:21px;margin-right:2%;max-width:22em}
     .foot{position:absolute;inset:auto 0 0;padding-bottom:22px}
-    .foot:before{height:115px}
+    .valley{height:115px}
   `,
   });
   await page.evaluate(async () => {

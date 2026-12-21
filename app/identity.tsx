@@ -31,7 +31,7 @@ export function Sunshine() {
         d="M23 58c2-24 19-37 40-36 25 0 41 17 40 40-1 26-18 40-41 40-25-1-42-17-39-44"
         fill="#ffce47"
       />
-      <g fill="#203f38">
+      <g className="eyes" fill="#203f38">
         <ellipse cx="46" cy="56" rx="3.1" ry="5.2" />
         <ellipse cx="79" cy="56" rx="3.1" ry="5.2" />
       </g>
@@ -63,27 +63,30 @@ function Flight() {
         strokeLinecap="round"
         strokeDasharray="6 9"
       />
-      <path
-        d="M166 23L250 3 214 73 197 46Z"
-        fill="#a2d9ec"
-        stroke="#215554"
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M250 3L193 34 180 62 201 46Z"
-        fill="#559fc0"
-        stroke="#215554"
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <path d="M202 45L250 3" stroke="#215554" strokeWidth="3" />
+      <g className="plane">
+        <path
+          d="M166 23L250 3 214 73 197 46Z"
+          fill="#a2d9ec"
+          stroke="#215554"
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M250 3L193 34 180 62 201 46Z"
+          fill="#559fc0"
+          stroke="#215554"
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+        <path d="M202 45L250 3" stroke="#215554" strokeWidth="3" />
+      </g>
     </svg>
   );
 }
 
 export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
   const [index, show] = useState(0);
+  const [interacted, mark] = useState(false);
   const visual = (id: string) =>
     gallery.find((x) => x.id === id)?.image || "/" + id + ".webp";
   const slides = [
@@ -109,6 +112,7 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
     },
   ];
   const photos = useRef<HTMLDivElement>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
   const target = useRef(0);
   async function select(n: number) {
     const i = (n + slides.length) % slides.length;
@@ -120,7 +124,10 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
     } catch {
       if (!photo.naturalWidth) return;
     }
-    if (i === target.current) show(i);
+    if (i === target.current && i !== index) {
+      mark(true);
+      show(i);
+    }
   }
   const parts = site.heading
     .replace("е детска игра.", "е|детска игра.")
@@ -179,7 +186,30 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
               </clipPath>
             </defs>
           </svg>
-          <div className="photos" ref={photos} aria-live="polite">
+          <div
+            className="photos"
+            ref={photos}
+            aria-live="polite"
+            onTouchStart={(e) => {
+              const touch = e.touches[0];
+              start.current =
+                e.touches.length === 1
+                  ? { x: touch.clientX, y: touch.clientY }
+                  : null;
+            }}
+            onTouchCancel={() => {
+              start.current = null;
+            }}
+            onTouchEnd={(e) => {
+              const origin = start.current;
+              start.current = null;
+              if (!origin) return;
+              const dx = e.changedTouches[0].clientX - origin.x,
+                dy = e.changedTouches[0].clientY - origin.y;
+              if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.6)
+                select(target.current + (dx < 0 ? 1 : -1));
+            }}
+          >
             {slides.map(({ img, alt }, i) => (
               <img
                 key={i}
@@ -190,17 +220,19 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
               />
             ))}
           </div>
-          <Sunshine />
-          <Flight />
-          <svg className="rays" aria-hidden="true" viewBox="0 0 69 70">
-            <path
-              d="M8 32L17 6m5 38 29-26M36 59l26-4"
-              fill="none"
-              stroke="#fb7654"
-              strokeWidth="7"
-              strokeLinecap="round"
-            />
-          </svg>
+          <div className={interacted ? "art changed" : "art"} key={index}>
+            <Sunshine />
+            <Flight />
+            <svg className="rays" aria-hidden="true" viewBox="0 0 69 70">
+              <path
+                d="M8 32L17 6m5 38 29-26M36 59l26-4"
+                fill="none"
+                stroke="#fb7654"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
           <div className="controls">
             <button
               type="button"
@@ -232,7 +264,7 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
       <section className="portals" aria-label="Разгледайте центъра">
         {[
           ["zones", "Детски зони", "0–3 г. · 3–8 г. · 8+ г.", "rooms"],
-          ["parties", "Рождени дни", "Пакети за празника", "party"],
+          ["parties", "Рождени дни", "Меню и резервации", "party"],
           ["menu", "Кухня и бар", "Храна и напитки", "kitchen"],
         ].map(([path, title, copy, photo]) => (
           <a href={sitePath("/" + path)} className="portal" key={path}>
