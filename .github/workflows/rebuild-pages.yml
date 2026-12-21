@@ -1,0 +1,34 @@
+name: Rebuild public site
+on:
+  push:
+    paths:
+      - 'app/**'
+      - 'lib/**'
+      - 'scripts/pages/**'
+      - '.github/workflows/rebuild-pages.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: rebuild-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:pages
+      - name: Save generated site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- web-assets *.html sitemap.xml admin/index.html birthday/index.html contacts/index.html events/index.html faq/index.html gallery/index.html hall/index.html legal menu/index.html parties/index.html prices/index.html profile/index.html track/index.html zone zones/index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Rebuild public site"
+            git push
+          fi
