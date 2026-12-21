@@ -140,8 +140,13 @@ function Pick({
           min={0}
           max={x.kids ? 200 : 100}
           type="number"
-          value={cart[x.id] || 0}
-          onChange={(e) => change({ ...cart, [x.id]: +e.target.value })}
+          value={cart[x.id] || ""}
+          inputMode="numeric"
+          onChange={(e) => {
+            const qty = e.target.valueAsNumber;
+            if (e.target.value === "" || (Number.isInteger(qty) && qty >= 0 && qty <= (x.kids ? 200 : 100)))
+              change({ ...cart, [x.id]: e.target.value === "" ? 0 : qty });
+          }}
         />
       )}
     </div>
@@ -444,7 +449,14 @@ export function Birthday({
               <Pick
                 items={
                   step < 7
-                    ? list("item").filter((r) => !!r.kids === (step === 5))
+                    ? list("item").filter(
+                        (r) =>
+                          !!r.kids === (step === 5) &&
+                          (step === 5 ||
+                            !["капучино", "чай", "лимонада"].includes(
+                              String(r.name).trim().toLowerCase(),
+                            )),
+                      )
                     : list("extra").filter(
                         (x) => (x.type === "Украса") === (step === 7),
                       )
