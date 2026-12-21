@@ -459,14 +459,6 @@ export function Birthday({
               <label>
                 <input
                   type="checkbox"
-                  checked={!!data.offer}
-                  onChange={(e) => edit({ offer: e.target.checked })}
-                />
-                Желая индивидуална оферта
-              </label>
-              <label>
-                <input
-                  type="checkbox"
                   checked={!!data.reminder}
                   onChange={(e) => edit({ reminder: e.target.checked })}
                 />
