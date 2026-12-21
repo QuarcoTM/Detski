@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToString } from "react-dom/server";
 import Client from "../../app/client";
 import { seed } from "../../lib/seed";
 export const landingRows = seed.filter(
@@ -6,7 +6,7 @@ export const landingRows = seed.filter(
 );
 export function prerender(path, title) {
   const [route, id] = (path || "home").split("/");
-  return renderToStaticMarkup(
+  return renderToString(
     <Client
       route={route}
       id={id}

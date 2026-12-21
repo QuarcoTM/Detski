@@ -1,10 +1,12 @@
-import { createRoot } from "react-dom/client";
+import { startTransition } from "react";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import Client from "../../app/client";
 import { api } from "../../app/flows";
 import { basePath, sitePath, endpoint } from "../../lib/site-path";
 
-const root = createRoot(document.getElementById("app"));
+const mount = document.getElementById("app");
+let root;
 const titles = PAGE_TITLES;
 const routeOf = (url) =>
   url.pathname.slice(basePath.length).split("/").filter(Boolean).join("/");
@@ -33,15 +35,18 @@ function renderPage() {
     );
     return;
   }
-  root.render(
+  const view = (
     <Client
       key={pageKey}
       rows={catalog || LANDING_ROWS}
       route={route}
       id={id}
       pendingTitle={!catalog && path ? titles[path] : undefined}
-    />,
+    />
   );
+  // Keep the prerendered DOM, including decoded images and scroll position.
+  if (!root) root = hydrateRoot(mount, view);
+  else root.render(view);
 }
 
 // Only the public catalog lives in memory. All session and booking requests
@@ -60,7 +65,7 @@ async function updateCatalog() {
       throw Error();
     catalog = rows;
     refreshed = Date.now();
-    renderPage();
+    startTransition(renderPage);
   } catch {
     if (!catalog) showError();
   } finally {
@@ -82,14 +87,15 @@ function showError() {
 }
 function navigate(back) {
   pageKey++;
+  if (!back) window.scrollTo(0, 0);
   flushSync(renderPage);
   if (!back) {
-    window.scrollTo(0, 0);
     document.querySelector("main")?.focus({ preventScroll: true });
   }
   updateCatalog();
 }
 if (routeOf(location) === "admin") {
+  root = createRoot(mount);
   api("profile")
     .then((result) => {
       if (!result.current?.role) location.replace(sitePath("/profile?admin=1"));

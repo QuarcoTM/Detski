@@ -124,7 +124,12 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
     } catch {
       if (!photo.naturalWidth) return;
     }
-    if (i === target.current && i !== index) {
+    // Keep an opaque photo underneath the incoming one, even on rapid swipes.
+    const active = photos.current?.querySelector('img[aria-hidden="false"]');
+    const fades = active?.getAnimations?.() || [];
+    if (fades.length)
+      await Promise.allSettled(fades.map((fade) => fade.finished));
+    if (i === target.current && i !== index && photo.isConnected) {
       mark(true);
       show(i);
     }
@@ -275,7 +280,12 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
                 <ArrowUpRight size={21} />
               </span>
             </div>
-            <img src={imagePath(visual(photo))} alt="" />
+            <img
+              loading="lazy"
+              decoding="async"
+              src={imagePath(visual(photo))}
+              alt=""
+            />
           </a>
         ))}
       </section>

@@ -10,6 +10,12 @@ const browser = await chromium.launch({
 });
 try {
   const p = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  await p.addInitScript(() => {
+    document.addEventListener("readystatechange", () => {
+      if (document.readyState === "interactive")
+        window.initialPhoto = document.querySelector(".scene img");
+    });
+  });
   const errors = [];
   let catalogs = 0,
     documents = 0;
@@ -17,6 +23,79 @@ try {
     if (r.url().endsWith("?catalog")) catalogs++;
     if (r.resourceType() === "document") documents++;
   });
+  async function checkReveal() {
+    assert.ok(
+      await p.evaluate(
+        () =>
+          window.initialPhoto &&
+          window.initialPhoto === document.querySelector(".scene img"),
+      ),
+      "Keep the original photo during hydration",
+    );
+    assert.equal(
+      await p.locator(".entered").count(),
+      0,
+      "No entrances before scrolling",
+    );
+    await p.mouse.move(0, 0);
+    const card = p.locator(".portal").last();
+    await p.evaluate(() => document.fonts.ready);
+    await card.evaluate((el) => {
+      window.scrollTo(0, 0);
+      if (el.getBoundingClientRect().top < innerHeight)
+        throw Error("Expected an offscreen card");
+    });
+    assert.equal(
+      await card.evaluate((el) => getComputedStyle(el).opacity),
+      "0",
+    );
+    // Stop just before the reveal line. Nothing should start on a timer.
+    await card.evaluate((el) =>
+      scrollBy(0, el.getBoundingClientRect().top - innerHeight + 8),
+    );
+    await p.waitForTimeout(200);
+    assert.ok(
+      await card.evaluate(
+        (el) =>
+          el.classList.contains("awaiting") &&
+          getComputedStyle(el).opacity === "0",
+      ),
+    );
+    const samples = await card.evaluate(
+      (el) =>
+        new Promise((resolve) => {
+          const values = [],
+            start = performance.now();
+          scrollBy(0, 150);
+          function tick(now) {
+            values.push(Number(getComputedStyle(el).opacity));
+            if (now - start < 1200) requestAnimationFrame(tick);
+            else resolve(values);
+          }
+          requestAnimationFrame(tick);
+        }),
+    );
+    assert.equal(samples[0], 0);
+    assert.equal(samples.at(-1), 1);
+    assert.ok(samples.filter((o) => o > 0 && o < 1).length >= 4);
+    assert.ok(
+      samples.every((v, i) => !i || v >= samples[i - 1]),
+      "A section must never flash back to transparent",
+    );
+    await p.evaluate(() => scrollTo(0, 0));
+    await card.scrollIntoViewIfNeeded();
+    assert.ok(
+      await card.evaluate(
+        (el) =>
+          !el
+            .getAnimations()
+            .some((animation) => animation.animationName === "arrive") &&
+          getComputedStyle(el).opacity === "1",
+      ),
+    );
+    await p.evaluate(() => scrollTo(0, 0));
+    console.log("Reveal", samples.length, "frames, opacity 0 → 1, no replay");
+  }
   async function checkCall() {
     const button = p.locator(".mast .call");
     assert.equal(await button.innerText(), "Набери");
@@ -105,7 +184,7 @@ try {
       );
       assert.deepEqual(await positions(), fixed);
       if (i === 3 && p.viewportSize().width === 390) {
-        await p.waitForTimeout(500);
+        await p.waitForTimeout(760);
         await p.screenshot({ path: ".data-slide.png" });
       }
     }
@@ -187,6 +266,7 @@ try {
           ),
       );
       await checkCall();
+      await checkReveal();
       await checkSwipe();
       await p.locator(".valley").scrollIntoViewIfNeeded();
       await p.locator(".valley.entered").waitFor({ timeout: 3500 });
@@ -194,7 +274,7 @@ try {
       await p.getByRole("button", { name: "Запази", exact: true }).click();
       await p.evaluate(() => window.scrollTo(0, 0));
       await checkHero();
-      await p.waitForTimeout(460);
+      await p.waitForTimeout(760);
       await p.screenshot({ path: ".data-pages-mobile.png", fullPage: true });
       await p.locator(".toggle svg").click();
       await p
@@ -213,7 +293,7 @@ try {
         }),
       );
       await checkHero();
-      await p.waitForTimeout(460);
+      await p.waitForTimeout(760);
       await p.screenshot({ path: ".data-pages-desktop.png", fullPage: true });
       const startCount = catalogs;
       await p.locator('nav a[href="/Detski/zones/"]').click();
