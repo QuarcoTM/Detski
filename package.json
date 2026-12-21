@@ -12,7 +12,10 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint app lib",
-    "local": "node scripts/local.mjs"
+    "local": "node scripts/local.mjs",
+    "build:pages": "node scripts/pages/build.mjs",
+    "build:edge": "node scripts/pages/edge.mjs",
+    "test:pages": "node tests/pages.mjs"
   },
   "keywords": [],
   "author": "",
@@ -45,5 +48,9 @@
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "postcss": "8.5.35"
   }
 }

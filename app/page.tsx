@@ -1,3 +1,4 @@
+import { catalog } from "../lib/catalog";
 import { transact } from "../lib/db";
 import { exposed } from "../lib/model";
 import Client from "./client";
@@ -48,28 +49,10 @@ export default async function Page({ params }: Args) {
   if (!Object.hasOwn(titles, route) || rest.length) notFound();
   if (route === "admin" && !(await identity())?.role)
     redirect("/profile?admin=1");
-  const rows = await transact(
-    async ({ rows }) =>
-      rows
-        .filter(
-          (r) =>
-            !r.hidden &&
-            exposed.includes(r.kind) &&
-            (r.kind !== "item" ||
-              rows.some((c) => c.id === r.category && !c.hidden)),
-        )
-        .map((r) => {
-          if (r.kind !== "zone") return r;
-          const v = rows.filter(
-            (x) => x.kind === "visit" && x.zone === r.id && !x.end,
-          );
-          return v.length
-            ? { ...r, used: v.reduce((a, b) => a + b.count, 0) }
-            : r;
-        }),
-    false,
-    [...exposed, "visit"],
-  );
+  const rows = await transact(async ({ rows }) => catalog(rows), false, [
+    ...exposed,
+    "visit",
+  ]);
   const s = rows.find((r) => r.kind === "site")!;
   if (
     ["zone", "legal"].includes(route)

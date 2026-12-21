@@ -1,4 +1,5 @@
 "use client";
+import { imagePath, sitePath } from "../lib/site-path";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import {
@@ -80,7 +81,7 @@ function Hero({ s }: { s: Row }) {
       </div>
       <div className="visual">
         <img
-          src={s.image}
+          src={imagePath(s.image)}
           fetchPriority="high"
           alt="Интериор на детския център"
         />
@@ -145,7 +146,7 @@ export default function Client({
   }, []);
   const brand = (
     <Link className="brand" href="/">
-      {s.logo ? <img src={s.logo} alt="" /> : <Sunshine />}
+      {s.logo ? <img src={imagePath(s.logo)} alt="" /> : <Sunshine />}
       {s.name}
     </Link>
   );
@@ -153,7 +154,7 @@ export default function Client({
     <div className="grid3">
       {items.map((r) => (
         <button className="photo" key={r.id} onClick={() => zoom(r.image)}>
-          <img loading="lazy" src={r.image} alt={r.name} />
+          <img loading="lazy" src={imagePath(r.image)} alt={r.name} />
         </button>
       ))}
     </div>
@@ -197,7 +198,7 @@ export default function Client({
                 href === (route === "home" ? "/" : "/" + route) ? "current" : ""
               }
               key={href}
-              href={href}
+              href={sitePath(href)}
             >
               {name}
             </a>
@@ -234,12 +235,12 @@ export default function Client({
               <div className="grid3">
                 {list("zone").map((r) => (
                   <a
-                    href={"/zone/" + r.id}
+                    href={sitePath("/zone/" + r.id)}
                     key={r.id}
                     className="zone"
                     style={{ background: r.color }}
                   >
-                    <img src={r.image} alt={r.name} />
+                    <img src={imagePath(r.image)} alt={r.name} />
                     <span className="badge" style={{ background: r.color }}>
                       {r.age}
                     </span>
@@ -286,7 +287,7 @@ export default function Client({
                   <a
                     className="line"
                     key={r.id}
-                    href={"/birthday?package=" + r.id}
+                    href={sitePath("/birthday?package=" + r.id)}
                   >
                     <div>
                       <h3>{r.name}</h3>
@@ -378,7 +379,7 @@ export default function Client({
                     <h3>Правила</h3>
                     <p>{z.rules}</p>
                   </div>
-                  <img src={z.image} alt={z.name} />
+                  <img src={imagePath(z.image)} alt={z.name} />
                 </article>
                 {prices(id)}
                 {gallery(list("gallery").filter((x) => x.zone === id))}
@@ -407,7 +408,7 @@ export default function Client({
         <div className="wrap flex flex-wrap items-center justify-between gap-5">
           {brand}
           {list("legal").map((x) => (
-            <a key={x.id} href={"/legal/" + x.id}>
+            <a key={x.id} href={sitePath("/legal/" + x.id)}>
               {x.name}
             </a>
           ))}

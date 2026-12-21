@@ -1,4 +1,5 @@
 "use client";
+import { siteFetch, sitePath } from "../lib/site-path";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -353,7 +354,7 @@ function Editor({
                   if (!file) return;
                   set("Качване…");
                   try {
-                    const res = await fetch("/api/upload", {
+                    const res = await siteFetch("/api/upload", {
                       method: "POST",
                       body: file,
                     });
@@ -624,7 +625,11 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                       r.active &&
                       (r.until > time ? (
                         <>
-                          <QR value={location.origin + "/menu#" + r.token} />
+                          <QR
+                            value={
+                              location.origin + sitePath("/menu#" + r.token)
+                            }
+                          />
                           <p>ПИН за поръчка · {r.pin}</p>
                         </>
                       ) : (

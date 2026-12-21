@@ -1,16 +1,21 @@
 "use client";
+import { siteFetch, sitePath, imagePath, endpoint } from "../lib/site-path";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Rows, Row, money, day } from "../lib/model";
 import QRCode from "qrcode";
 export async function api(action: string, params: object = {}) {
-  const res = await fetch("/api", {
+  const res = await siteFetch("/api", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...params, action }),
   });
   const data = await res.json();
+  if (endpoint && action === "login" && data.session)
+    sessionStorage.setItem("detski.session", data.session);
+  if (endpoint && action === "logout")
+    sessionStorage.removeItem("detski.session");
   if (!res.ok) throw Error(data.error || "Възникна грешка.");
   return data;
 }
@@ -451,7 +456,11 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
                       total: quote.total,
                     });
                     show(r);
-                    history.replaceState(null, "", "/track#" + r.secret);
+                    history.replaceState(
+                      null,
+                      "",
+                      sitePath("/track#" + r.secret),
+                    );
                   });
               }}
             >
@@ -523,7 +532,7 @@ export function Food({ rows }: { rows: Rows }) {
                 <img
                   className="w-full aspect-[5/3] object-cover"
                   loading="lazy"
-                  src={x.image}
+                  src={imagePath(x.image)}
                   alt={x.name}
                 />
               )}
@@ -614,7 +623,7 @@ export function Events({ rows, compact }: { rows: Rows; compact?: boolean }) {
       <div className="cards">
         {events.map((x) => (
           <div className="panel" key={x.id}>
-            {x.image && <img src={x.image} alt="" />}
+            {x.image && <img src={imagePath(x.image)} alt="" />}
             <h3>{x.name}</h3>
             <p>
               {x.date} · {x.time} · {money(x.price)}
@@ -733,7 +742,7 @@ export function Profile() {
         {p.records.map((r: Row) => (
           <div className="panel" key={r.id}>
             {r.kind === "booking" ? (
-              <a href={"/track#" + r.secret}>
+              <a href={sitePath("/track#" + r.secret)}>
                 {r.date >= day() ? "Предстояща" : "Минала"} · {r.date} ·{" "}
                 {r.status} →
               </a>

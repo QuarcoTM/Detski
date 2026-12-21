@@ -1,0 +1,14 @@
+exclude:
+  - README.md
+  - app
+  - lib
+  - scripts
+  - supabase
+  - tests
+  - node_modules
+  - package.json
+  - package-lock.json
+  - tsconfig.json
+  - styles.d.ts
+  - vercel.json
+  - "*.mjs"

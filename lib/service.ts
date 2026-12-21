@@ -60,12 +60,15 @@ function actor(rows: Rows, sid: string) {
     email: u.email,
     name: u.name,
     points: u.points,
-    role:
-      u.email === env.OWNER_EMAIL
-        ? roles[0]
-        : staff && !staff.disabled
-          ? staff.role
-          : "",
+    role: (
+      env.DETSKI_OWNER_HASH
+        ? hash(u.email) === env.DETSKI_OWNER_HASH
+        : u.email === env.OWNER_EMAIL
+    )
+      ? roles[0]
+      : staff && !staff.disabled
+        ? staff.role
+        : "",
     deletion: u.deletion,
   };
 }
@@ -102,7 +105,7 @@ export async function limit(key: string, max: number) {
       );
   check(n <= max, "Твърде много заявки. Опитайте след минута.");
 }
-export async function login(a: any) {
+export async function login(a: any, issue?: (token: string) => void) {
   const e = email(a.email),
     p = z.string().min(10).max(128).parse(a.password);
   let uid: string | undefined;
@@ -169,13 +172,15 @@ export async function login(a: any) {
       until: Date.now() + 8 * 3600000,
     });
   });
-  (await cookies()).set("center", sid, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: remote(),
-    path: "/",
-    maxAge: 28800,
-  });
+  if (issue) issue(sid);
+  else
+    (await cookies()).set("center", sid, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: remote(),
+      path: "/",
+      maxAge: 28800,
+    });
   return { message: "Успешен вход" };
 }
 function validate(k: string, input: any, rows: Rows) {

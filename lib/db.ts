@@ -109,6 +109,19 @@ export async function transact<T>(
     );
   }
   const tx = await (globalDb.center ??= init());
+  return runTransaction(tx, fn, write, kinds);
+}
+export function runTransaction<T>(
+  tx: Transaction,
+  fn: (a: {
+    rows: Rows;
+    save: (r: Row) => Promise<void>;
+    remove: (r: Row) => Promise<void>;
+    q: Run;
+  }) => Promise<T>,
+  write: boolean,
+  kinds?: string[],
+) {
   return tx(async (q) => {
     if (write) await q("select pg_advisory_xact_lock(91471)");
     const rows: Rows =
