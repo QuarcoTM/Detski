@@ -16,7 +16,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { Rows, Row, money, day } from "../lib/model";
+import { Rows, Row, money, day, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/model";
 import { links, more, sections } from "../lib/routes";
 import { Brand, Home } from "./identity";
 import { Birthday, Food, Profile, Events, SameDay } from "./flows";
@@ -95,13 +95,11 @@ export default function Client({
             )}
             <div>
               <b>
-                {r.name} · {r.minutes} мин
+                Свободна игра
               </b>
-              <p>
-                След това {money(r.fee)} за всеки започнати {r.step} мин
-              </p>
+              <p>Еднократна такса на дете за посещение</p>
             </div>
-            <strong>{money(r.price)}</strong>
+            <strong>{money(PLAY_PRICE)}</strong>
           </div>
         );
       });
@@ -123,7 +121,6 @@ export default function Client({
     imagePath(
       list("gallery").find((r) => r.id === key)?.image || "/" + key + ".webp",
     );
-  const packages = list("package");
   return (
     <div
       className="public"
@@ -296,7 +293,7 @@ export default function Client({
                     <h1>Рождени дни</h1>
                     <p>
                       Празнична маса в общата зала и време за игра с приятели.
-                      Изберете пакет и добавете меню, украса или аниматор.
+                      Заплащате само входа за децата и избраната консумация или допълнителни услуги.
                     </p>
                     <SameDay phone={s.phone} />
                     <Link className="btn" href="/birthday">
@@ -306,26 +303,11 @@ export default function Client({
                   </div>
                   <img src={image("party")} alt="Рожден ден с торта и балони" />
                 </section>
-                {packages.length > 0 && (
-                  <h2 className="package-title">Парти пакети</h2>
-                )}
-                <div className="cards">
-                  {packages.map((r) => (
-                    <a
-                      key={r.id}
-                      className="panel package"
-                      href={sitePath("/birthday?package=" + r.id)}
-                    >
-                      <ArrowUpRight />
-                      <h3>{r.name}</h3>
-                      <p>{r.text}</p>
-                      <strong>{money(r.price)} за 2 часа</strong>
-                      <p>
-                        + {money(r.child)} на дете · {money(r.fee)} за
-                        допълнителен час
-                      </p>
-                    </a>
-                  ))}
+                <div className="panel package">
+                  <h2>{money(PLAY_PRICE)} на дете</h2>
+                  <p>Достъп до подходящата зона за игра. Няма фиксирана такса за рожден ден. Входът за възрастни е безплатен.</p>
+                  <p>При {REQUIRED_MENU_FROM} или повече деца се избира детско меню за всяко дете. При по-малка група менюто е по избор.</p>
+                  <Link className="btn" href="/birthday">Запази рожден ден</Link>
                 </div>
                 <div className="chips">
                   <Link className="chip" href="/hall">
@@ -366,7 +348,7 @@ export default function Client({
                         Към менюто
                       </Link>
                       <Link className="chip" href="/parties">
-                        Парти пакети
+                        Рождени дни
                       </Link>
                     </div>
                   </div>

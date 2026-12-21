@@ -148,7 +148,7 @@ try {
       await p.goBack();
       await p.locator(".zone").first().waitFor();
       await p.locator('nav a[href="/Detski/parties/"]').click();
-      await p.locator(".package").first().click();
+      await p.locator(".package a").first().click();
       await p.locator(".party-summary").waitFor();
       assert.equal(documents, 1);
       assert.equal(catalogs, startCount);

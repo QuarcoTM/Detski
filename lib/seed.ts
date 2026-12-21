@@ -1,5 +1,5 @@
 import { identity } from "./brand";
-import { Rows } from "./model";
+import { Rows, PLAY_PRICE } from "./model";
 export const seed: Rows = [
   {
     id: "site",
@@ -22,7 +22,7 @@ export const seed: Rows = [
     open: 10,
     close: 20,
     notice: 24,
-    discount: 20,
+    discount: 0,
     deposit: 0,
     points: 1,
   },
@@ -50,9 +50,9 @@ export const seed: Rows = [
       name: "Свободна игра",
       zone: "z" + i,
       minutes: 60,
-      price: i + 5,
+      price: PLAY_PRICE,
       step: 15,
-      fee: 2,
+      fee: 0,
     },
     {
       kind: "gallery",
@@ -62,17 +62,8 @@ export const seed: Rows = [
       image: "/" + (i + 1) + ".webp",
     },
   ]),
-  ...["Слънчев ден", "Голям празник"].map((name, i) => ({
-    kind: "package",
-    id: "p" + i,
-    name,
-    price: 90 + i * 50,
-    child: 6,
-    fee: 30,
-    text: i
-      ? "Игра, тематична маса и творческо ателие"
-      : "Игра и празнична маса в общата зала",
-  })),
+  // Legacy reference retained for historical booking records, never offered as a package.
+  { kind: "package", id: "p0", name: "Достъп до зоните за игра", price: 0, child: PLAY_PRICE, fee: 0, hidden: true },
   ...["Балони", "Водещ на игри", "Рисуване на лица"].map((name, i) => ({
     kind: "extra",
     id: "x" + i,
@@ -94,7 +85,7 @@ export const seed: Rows = [
     "Маргарита",
     "Чийзбургер",
     "Пене",
-    "Мини пица",
+    "Детско меню с мини пица",
     "Капрезе",
     "Брускети",
     "Италианско плато",
@@ -110,7 +101,7 @@ export const seed: Rows = [
     category: "c" + i,
     kids: i === 4,
     price: i >= 9 ? 3 : 6,
-    size: i >= 9 ? "200 мл" : "200 г",
+    size: i === 4 ? "1 комплект" : i >= 9 ? "200 мл" : "200 г",
     allergy: ["Глутен, мляко", "Мляко", "Без посочени"][
       i < 9 ? 0 : i === 9 ? 1 : 2
     ],
@@ -119,7 +110,7 @@ export const seed: Rows = [
       "Домати, моцарела и босилек",
       "Телешко и чедър",
       "С доматен сос",
-      "С моцарела",
+      "Мини пица с моцарела, сок и плод",
       "Домати и моцарела",
       "С домати",
       "Сирена и хляб",
@@ -129,6 +120,9 @@ export const seed: Rows = [
       "С мента",
     ][i],
   })),
+  { kind: "item", id: "i12", name: "Детско меню с хапки", category: "c4", kids: true, price: 6.5, size: "1 комплект", text: "Пилешки хапки, картофки, сок", allergy: "Предстои потвърждение според рецептата" },
+  { kind: "item", id: "i13", name: "Детско меню със сандвич", category: "c4", kids: true, price: 5.5, size: "1 комплект", text: "Топъл сандвич с кашкавал, плод и сок", allergy: "Предстои потвърждение според рецептата" },
+  { kind: "item", id: "i14", name: "Детско меню с паста", category: "c4", kids: true, price: 6, size: "1 комплект", text: "Паста с доматен сос, плод и сок", allergy: "Предстои потвърждение според рецептата" },
   ...[
     "Може ли да посетим без резервация?",
     "Наемаме ли цялата зала за рожден ден?",

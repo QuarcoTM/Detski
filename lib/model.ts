@@ -1,5 +1,7 @@
 export type Row = { id: string; kind: string; [key: string]: any };
 export type Rows = Row[];
+export const PLAY_PRICE = 2;
+export const REQUIRED_MENU_FROM = 10;
 export const money = (x: number) => Number(x).toFixed(2) + " €";
 export const day = (d = new Date()) =>
   d.toLocaleDateString("sv-SE", { timeZone: "Europe/Sofia" });
@@ -47,7 +49,6 @@ export const labels: Record<string, string> = {
   site: "Управление на сайта",
   zone: "Детски зони",
   rate: "Тарифи",
-  package: "Парти пакети",
   extra: "Допълнителни услуги",
   event: "Събития",
   gallery: "Галерия",
@@ -226,7 +227,7 @@ export const options: Record<string, string[]> = {
   expense: ["Персонал", "Наем", "Комунални", "Доставки", "Други"],
 };
 export const exposed =
-  "site zone rate package extra event gallery faq legal holiday promo category item".split(
+  "site zone rate extra event gallery faq legal holiday promo category item".split(
     " ",
   );
 for (const k of exposed.slice(1))

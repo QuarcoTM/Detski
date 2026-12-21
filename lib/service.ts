@@ -27,6 +27,8 @@ import {
   options,
   stages,
   cost,
+  PLAY_PRICE,
+  REQUIRED_MENU_FROM,
 } from "./model";
 import { Resend } from "resend";
 import Stripe from "stripe";
@@ -475,22 +477,21 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           kids = number(a.kids, 1, 200),
           adults = number(a.adults, 1, 200),
           seats = kids + adults;
-        const pack = available("package", a.pack);
         const lines = [
-          {
-            name: pack.name,
-            qty: 1,
-            sum: pack.price + pack.fee * (duration - 2) + kids * pack.child,
-          },
+          { name: "Достъп до зоните за игра", qty: kids, sum: kids * PLAY_PRICE },
         ];
+        let menuCount = 0;
+        const menuRequired = kids >= REQUIRED_MENU_FROM;
         for (const [i, n] of Object.entries(a.cart || {})) {
-          const qty = number(n, 0, 100);
+          const qty = number(n, 0, 200);
           if (!qty) continue;
           const item = available(
             all("extra").some((x) => x.id === i) ? "extra" : "item",
             i,
           );
           check(item.kind !== "extra" || qty === 1);
+          check(item.kids || qty <= 100);
+          if (item.kind === "item" && item.kids) menuCount += qty;
           lines.push({ name: item.name, qty, sum: item.price * qty });
         }
         const promo =
@@ -530,7 +531,8 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
             });
           }
         if (action === "slots")
-          return { slots, total, lines, notice: s.notice };
+          return { slots, total, lines, notice: s.notice, menuRequired, menuCount };
+        check(!menuRequired || menuCount >= kids, "За 10 или повече деца изберете детско меню за всяко дете.");
         const slot = slots.find((x) => x.id === a.time && x.free);
         check(slot, "Часът вече не е наличен.");
         check(total === a.total, "Цените са променени. Проверете сумата.");
@@ -550,7 +552,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           duration,
           kids,
           adults,
-          pack: pack.id,
+          pack: "p0", // legacy record compatibility
           cart: a.cart,
           lines,
           code: a.code,
@@ -808,8 +810,8 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         check(offset >= 0 && offset <= 86400000, "Проверете началния час.");
         Object.assign(r, {
           ts: Date.now() - offset,
-          discount: s.discount,
-          tariff: rate,
+          discount: 0,
+          tariff: { ...rate, price: PLAY_PRICE, fee: 0 },
         });
         if (r.code) {
           const card = get("card", r.code);

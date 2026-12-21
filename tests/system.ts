@@ -69,7 +69,7 @@ test("same-day bookings are available only to authorised phone staff", async (t)
     time: "12:00",
     name: "Test",
     phone: "123456789",
-    total: 108,
+    total: 6,
     request: randomUUID(),
   };
   for (const action of ["slots", "book"]) {
@@ -120,7 +120,7 @@ test("concurrent bookings, DB trigger, edits and cancellation", async () => {
     name: "Test",
     phone: "123456789",
     email: "guest@example.test",
-    total: 108,
+    total: 6,
   };
   await assert.rejects(dispatch({ ...b, total: 1, request: randomUUID() }));
   const req = () => dispatch({ ...b, request: randomUUID() });
@@ -159,6 +159,20 @@ test("concurrent bookings, DB trigger, edits and cancellation", async () => {
   await assert.rejects(
     dispatch({ ...b, time: "15:00", request: randomUUID() }),
   );
+});
+test("birthday pricing and mandatory menus are enforced on the server", async () => {
+  const b = { date: "2099-02-01", duration: 5, kids: 10, adults: 2, cart: {} };
+  const q = await dispatch({ ...b, action: "slots" });
+  assert.equal(q.total, 20);
+  assert.equal(q.menuRequired, true);
+  assert.equal(q.menuCount, 0);
+  await assert.rejects(dispatch({ ...b, action: "book", total: 20 }), /детско меню/);
+  const withMenu = await dispatch({ ...b, action: "slots", cart: { i4: 5, i13: 5 } });
+  assert.equal(withMenu.menuCount, 10);
+  assert.equal(withMenu.total, 77.5);
+  const small = await dispatch({ ...b, action: "slots", kids: 9 });
+  assert.equal(small.menuRequired, false);
+  assert.equal(small.total, 18);
 });
 test("one visit per card and time pricing", async () => {
   const { id } = await add("card", {

@@ -3,7 +3,7 @@ import { siteFetch, sitePath, imagePath, endpoint } from "../lib/site-path";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Rows, Row, money, day, tomorrow, phoneOnly } from "../lib/model";
+import { Rows, Row, money, day, tomorrow, phoneOnly, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/model";
 import QRCode from "qrcode";
 import { Sunshine } from "./identity";
 import {
@@ -124,6 +124,7 @@ function Pick({
     <div key={x.id} className="line">
       <div>
         {x.name} · {money(x.price)}
+        {x.kids && x.text && <p>{x.text}</p>}
       </div>
       {x.kind === "extra" ? (
         <input
@@ -137,7 +138,7 @@ function Pick({
           aria-label={x.name}
           style={{ width: 90 }}
           min={0}
-          max={100}
+          max={x.kids ? 200 : 100}
           type="number"
           value={cart[x.id] || 0}
           onChange={(e) => change({ ...cart, [x.id]: +e.target.value })}
@@ -176,7 +177,6 @@ export function Birthday({
   const [data, set] = useState<any>({
       date: min,
       duration: 2,
-      pack: list("package")[0]?.id,
       kids: 1,
       adults: 1,
       cart: {},
@@ -194,7 +194,6 @@ export function Birthday({
     duration: data.duration,
     kids: data.kids,
     adults: data.adults,
-    pack: data.pack,
     cart: data.cart,
     code: data.code,
     secret: data.secret,
@@ -215,10 +214,8 @@ export function Birthday({
     }
   }, [min, data.date, search, record]);
   useEffect(() => {
-    const p = new URLSearchParams(location.search).get("package");
     set((d: any) => ({
       ...d,
-      pack: p || d.pack,
       request: crypto.randomUUID(),
     }));
     if (track && location.hash)
@@ -253,7 +250,6 @@ export function Birthday({
     "Дата",
     "Свободен час",
     "Продължителност",
-    "Пакет",
     "Брой деца",
     "Брой възрастни",
     "Детско меню",
@@ -356,6 +352,9 @@ export function Birthday({
       </form>
     );
   const valid = quote?.slots?.some((x: Row) => x.id === data.time && x.free);
+  const menuRequired = Number(data.kids) >= REQUIRED_MENU_FROM;
+  const menuCount = list("item").filter((r) => r.kids).reduce((sum, r) => sum + Number(data.cart[r.id] || 0), 0);
+  const menuMissing = menuRequired && menuCount < Number(data.kids);
   const input = (k: string, label: string, type = "text") => (
     <label>
       {label}
@@ -379,10 +378,10 @@ export function Birthday({
       </div>
       <div className="grid2">
         <div className="panel">
-          <small>Стъпка {step + 1} от 12</small>
+          <small>Стъпка {step + 1} от {steps.length}</small>
           <progress
             className="w-full accent-green-800"
-            max={12}
+            max={steps.length}
             value={step + 1}
           />
           <h2>{steps[step]}</h2>
@@ -428,39 +427,33 @@ export function Birthday({
                 </button>
               ))}
             </div>
-          ) : step === 3 ? (
-            list("package").map((p) => (
-              <button
-                className={
-                  "panel text-left " +
-                  (p.id === data.pack ? "border-2 border-green-800" : "")
-                }
-                onClick={() => edit({ pack: p.id })}
-                key={p.id}
-              >
-                <h3>{p.name}</h3>
-                {p.text}
-                <p>
-                  {money(p.price)} + {money(p.child)} на дете и {money(p.fee)}{" "}
-                  за час след втория
+          ) : step < 5 ? (
+            <>
+              {input(step === 3 ? "kids" : "adults", steps[step], "number")}
+              {step === 3 && <p>{money(PLAY_PRICE)} на дете за игра. Възрастните не заплащат вход.</p>}
+            </>
+          ) : step < 9 ? (
+            <>
+              {step === 5 && (
+                <p className={menuRequired ? "notice" : ""}>
+                  {menuRequired
+                    ? `Изберете детско меню за всяко дете (избрани ${menuCount} от ${data.kids}).`
+                    : `Менюто е по избор. При ${REQUIRED_MENU_FROM} или повече деца е задължително.`}
                 </p>
-              </button>
-            ))
-          ) : step < 6 ? (
-            input(step === 4 ? "kids" : "adults", steps[step], "number")
-          ) : step < 10 ? (
-            <Pick
-              items={
-                step < 8
-                  ? list("item").filter((r) => !!r.kids === (step === 6))
-                  : list("extra").filter(
-                      (x) => (x.type === "Украса") === (step === 8),
-                    )
-              }
-              cart={data.cart}
-              change={(cart) => edit({ cart })}
-            />
-          ) : step === 10 ? (
+              )}
+              <Pick
+                items={
+                  step < 7
+                    ? list("item").filter((r) => !!r.kids === (step === 5))
+                    : list("extra").filter(
+                        (x) => (x.type === "Украса") === (step === 7),
+                      )
+                }
+                cart={data.cart}
+                change={(cart) => edit({ cart })}
+              />
+            </>
+          ) : step === 9 ? (
             <>
               {input("name", "Име на възрастен")}
               {input("email", byPhone ? "Имейл (по избор)" : "Имейл", "email")}
@@ -518,7 +511,7 @@ export function Birthday({
               className="btn yellow"
               onClick={() => {
                 if (
-                  step === 10 &&
+                  step === 9 &&
                   (!data.name ||
                     ((!byPhone || data.email) && !data.email?.includes("@")) ||
                     !data.phone)
@@ -528,7 +521,11 @@ export function Birthday({
                   setToday(day());
                   return;
                 }
-                if (step < 11) next(step + 1);
+                if ((step === 5 || step === steps.length - 1) && menuMissing) {
+                  next(5);
+                  return message("Изберете детско меню за всяко дете.");
+                }
+                if (step < steps.length - 1) next(step + 1);
                 else
                   run(async () => {
                     if (
@@ -554,7 +551,7 @@ export function Birthday({
                   });
               }}
             >
-              {step === 11
+              {step === steps.length - 1
                 ? byPhone
                   ? "Запиши резервация"
                   : "Изпрати заявка"
@@ -575,8 +572,8 @@ export function Birthday({
             </p>
             <p>
               <UsersRound size={18} />
-              {data.kids} {data.kids === 1 ? "дете" : "деца"} · {data.adults}{" "}
-              {data.adults === 1 ? "възрастен" : "възрастни"}
+              {data.kids} {Number(data.kids) === 1 ? "дете" : "деца"} · {data.adults}{" "}
+              {Number(data.adults) === 1 ? "възрастен" : "възрастни"}
             </p>
             {quote?.lines.map((l: Row, i: number) => (
               <div className="line" key={i}>
