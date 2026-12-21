@@ -1,3 +1,4 @@
+import { sections } from "../lib/routes";
 import { catalog } from "../lib/catalog";
 import { transact } from "../lib/db";
 import { exposed } from "../lib/model";
@@ -6,7 +7,8 @@ import { notFound, redirect } from "next/navigation";
 import { identity } from "../lib/service";
 export const dynamic = "force-dynamic";
 const titles: Record<string, string> = {
-  home: "Детски център и детски кът Кюстендил",
+  ...sections,
+  home: "Детски кът Кюстендил",
   menu: "Ресторант с детски кът Кюстендил",
   birthday: "Детски рожден ден Кюстендил",
   events: "Детски събития",

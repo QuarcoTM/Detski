@@ -1,3 +1,4 @@
+import { sections } from "../lib/routes";
 import { transact } from "../lib/db";
 export const dynamic = "force-dynamic";
 export default async function sitemap() {
@@ -7,7 +8,14 @@ export default async function sitemap() {
     false,
     ["zone"],
   );
-  return ["/", "/birthday", "/events", "/menu", ...zones].map((path) => ({
+  return [
+    "/",
+    "/birthday",
+    "/events",
+    "/menu",
+    ...Object.keys(sections).map((x) => "/" + x),
+    ...zones,
+  ].map((path) => ({
     url: (process.env.SITE_URL || "http://localhost:3000") + path,
   }));
 }

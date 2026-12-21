@@ -11,8 +11,7 @@ const out = ".",
   endpoint = "https://ufppcglkodrrgsiwcekh.supabase.co/functions/v1/detski-web";
 mkdirSync(out, { recursive: true });
 mkdirSync(assets, { recursive: true });
-const result = await build({
-  entryPoints: ["scripts/pages/main.jsx"],
+const sharedOptions = {
   alias: {
     "next/link": "./scripts/pages/next.jsx",
     "next/navigation": "./scripts/pages/next.jsx",
@@ -25,6 +24,23 @@ const result = await build({
     "process.env.NEXT_PUBLIC_BASE_PATH": JSON.stringify(base),
     "process.env.NEXT_PUBLIC_DETSKI_API": JSON.stringify(endpoint),
     "process.env.NODE_ENV": '"production"',
+  },
+};
+await build({
+  ...sharedOptions,
+  entryPoints: ["scripts/pages/landing.jsx"],
+  platform: "node",
+  packages: "external",
+  outfile: ".data-build/home.cjs",
+});
+const { html, landingRows } = (await import("../../.data-build/home.cjs"))
+  .default;
+const result = await build({
+  ...sharedOptions,
+  entryPoints: ["scripts/pages/main.jsx"],
+  define: {
+    ...sharedOptions.define,
+    LANDING_ROWS: JSON.stringify(landingRows),
   },
   outdir: assets,
   entryNames: "app-[hash]",
@@ -59,7 +75,14 @@ const cssName =
   ".css";
 writeFileSync(assets + "/" + cssName, css);
 const routes = {
-  "": "Детски център и детски кът Кюстендил",
+  "": "Детски кът Кюстендил",
+  zones: "Детски зони",
+  parties: "Рождени дни",
+  prices: "Цени",
+  gallery: "Галерия",
+  hall: "Обща зала",
+  contacts: "Контакти",
+  faq: "Често задавани въпроси",
   menu: "Меню",
   birthday: "Запази рожден ден",
   events: "Събития",
@@ -80,7 +103,7 @@ for (const [route, title] of Object.entries(routes)) {
   const url = host + "/" + (route ? route + "/" : "");
   writeFileSync(
     dir + "/index.html",
-    `<!doctype html><html lang="bg"><head><meta charset="UTF-8"><link rel="icon" type="image/svg+xml" href="/Detski/public/sun.svg"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self';connect-src https://ufppcglkodrrgsiwcekh.supabase.co;img-src 'self' https: data: blob:;style-src 'self' 'unsafe-inline';frame-src https://maps.google.com https://www.google.com;object-src 'none';base-uri 'none'"><title>${title} | Лъчи</title><link rel="canonical" href="${url}"><meta property="og:image" content="${host}/public/0.webp"><meta property="og:title" content="${title} | Лъчи"><link rel="preconnect" href="https://ufppcglkodrrgsiwcekh.supabase.co"><link rel="stylesheet" href="${base}/web-assets/fonts.css"><link rel="stylesheet" href="${base}/web-assets/${cssName}">${!route ? '<link rel="preload" href="/Detski/public/0.webp" as="image">' : ""}<script defer src="${base}/web-assets/${js}"></script></head><body><div id="app"><div style="text-align:center;padding:25vh 0" role="status"><h2>Лъчи</h2>Зареждане…</div></div></body></html>`,
+    `<!doctype html><html lang="bg"><head><meta charset="UTF-8"><link rel="icon" type="image/svg+xml" href="/Detski/public/bear.svg"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self';connect-src https://ufppcglkodrrgsiwcekh.supabase.co;img-src 'self' https: data: blob:;style-src 'self' 'unsafe-inline';frame-src https://maps.google.com https://www.google.com;object-src 'none';base-uri 'none'"><title>${title} | Детски център</title><link rel="canonical" href="${url}"><meta property="og:image" content="${host}/public/play.webp"><meta property="og:title" content="${title} | Детски център"><link rel="preconnect" href="https://ufppcglkodrrgsiwcekh.supabase.co"><link rel="stylesheet" href="${base}/web-assets/fonts.css"><link rel="stylesheet" href="${base}/web-assets/${cssName}">${!route ? '<link rel="preload" href="/Detski/public/play.webp" as="image">' : ""}<script defer src="${base}/web-assets/${js}"></script></head><body><div id="app">${!route ? html : '<div style="text-align:center;padding:25vh 0" role="status"><img src="/Detski/public/bear.svg" alt="" style="width:72px;margin:auto"><h2>Детски център</h2></div>'}</div></body></html>`,
   );
 }
 writeFileSync(

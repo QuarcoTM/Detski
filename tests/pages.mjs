@@ -31,6 +31,13 @@ try {
     });
   for (const path of [
     "",
+    "zones/",
+    "prices/",
+    "hall/",
+    "faq/",
+    "contacts/",
+    "parties/",
+    "gallery/",
     "zone/z1/",
     "menu/",
     "birthday/",
@@ -53,8 +60,14 @@ try {
       ),
     );
     if (!path) {
-      await p.locator(".visual img").evaluate((img) => img.decode());
+      await p.locator(".scene img").evaluate((img) => img.decode());
       await p.screenshot({ path: ".data-pages-mobile.png" });
+      await p.locator(".toggle svg").click();
+      await p
+        .locator('nav.show a[href="/Detski/zones/"]')
+        .waitFor({ timeout: 5000 });
+      await p.locator(".toggle svg").click();
+      await p.locator("nav").waitFor({ state: "hidden" });
       await p.setViewportSize({ width: 1440, height: 950 });
       await p.screenshot({ path: ".data-pages-desktop.png" });
     }

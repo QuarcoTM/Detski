@@ -8,6 +8,8 @@ async function openPage() {
     .slice(basePath.length)
     .split("/")
     .filter(Boolean);
+  if (route === "home")
+    root.render(<Client route="home" rows={LANDING_ROWS} />);
   if (route === "admin") {
     const result = await api("profile");
     if (!result.current?.role) {
@@ -22,14 +24,8 @@ async function openPage() {
     !rows.some((x) => x.kind === route && x.id === id)
   )
     throw Error();
-  document.title = document.title.replace("Лъчи", site.name);
+  document.title = document.title.replace(/Детски център$/, site.name);
   root.render(<Client rows={rows} route={route} id={id} />);
-  if (["#zones", "#prices", "#contacts"].includes(location.hash))
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        document.querySelector(location.hash)?.scrollIntoView(),
-      ),
-    );
 }
 openPage().catch(() =>
   root.render(
