@@ -35,6 +35,13 @@ Deno.serve(async (req) => {
     if (req.method === "OPTIONS") return new Response(null, { headers });
     const url = new URL(req.url);
     if (req.method === "GET") {
+      if (url.search === "?catalog") {
+        const ip =
+          req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||
+          "unknown";
+        await limit(ip + "read", 240);
+        return json(await list());
+      }
       const name = url.searchParams.get("media");
       if (!name || !/^[a-f0-9-]{36}\.webp$/.test(name)) return json({}, 404);
       const path = "/api/media/" + name;

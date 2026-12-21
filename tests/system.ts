@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
 import { dispatch } from "../lib/service";
 import { transact } from "../lib/db";
-import { cost, roles, now, day } from "../lib/model";
+import { cost, roles, now, day, tomorrow } from "../lib/model";
 if (process.env.DATABASE_URL) {
   const u = new URL(process.env.DATABASE_URL);
   assert.equal(u.hostname, "127.0.0.1");
@@ -46,6 +46,67 @@ test("roles, sessions and least privilege", async () => {
         dispatch({ action: "save", kind: "settings", data: {} }, "s" + i),
       );
   }
+});
+test("Sofia calendar boundaries, including daylight saving time", () => {
+  assert.equal(day(new Date("2026-03-28T22:01:00Z")), "2026-03-29");
+  assert.equal(tomorrow("2026-10-25"), "2026-10-26");
+  assert.equal(tomorrow("2026-12-31"), "2027-01-01");
+  assert.equal(tomorrow("2028-02-28"), "2028-02-29");
+});
+test("same-day bookings are available only to authorised phone staff", async (t) => {
+  const instant = new Date("2097-02-03T08:03:00Z");
+  await transact(async ({ rows, save }) => {
+    for (const r of rows.filter((x) => x.kind === "session"))
+      await save({ ...r, until: instant.valueOf() + 86400000 });
+  });
+  t.mock.timers.enable({ apis: ["Date"], now: instant });
+  const data = {
+    date: day(),
+    duration: 2,
+    pack: "p0",
+    kids: 3,
+    adults: 4,
+    time: "12:00",
+    name: "Test",
+    phone: "123456789",
+    total: 108,
+    request: randomUUID(),
+  };
+  for (const action of ["slots", "book"]) {
+    await assert.rejects(dispatch({ ...data, action }), /само по телефона/);
+    await assert.rejects(
+      dispatch({ ...data, action }, "s0"),
+      /само по телефона/,
+    );
+    for (const sid of ["", "s3", "s4", "s5"])
+      await assert.rejects(
+        dispatch({ ...data, action, byPhone: true }, sid),
+        /право/,
+      );
+  }
+  const online = await dispatch({ ...data, date: tomorrow(), action: "slots" });
+  assert.ok(online.slots.some((x: any) => x.free));
+  const result = await dispatch(
+    { ...data, action: "slots", byPhone: true },
+    "s2",
+  );
+  assert.equal(result.slots.find((x: any) => x.id === "10:00").free, false);
+  const booked = await dispatch(
+    { ...data, action: "book", byPhone: true },
+    "s2",
+  );
+  assert.equal(booked.owner, undefined);
+  assert.equal(booked.byPhone, true);
+  await assert.rejects(
+    dispatch({ ...data, action: "book", secret: booked.secret }),
+    /само по телефона/,
+  );
+  await owner("manage", {
+    id: booked.id,
+    tables: 2,
+    private: false,
+    status: "Отказана",
+  });
 });
 test("concurrent bookings, DB trigger, edits and cancellation", async () => {
   const b = {

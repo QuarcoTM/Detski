@@ -17,7 +17,7 @@ import {
   now,
   day,
 } from "../lib/model";
-import { api, QR, useTask } from "./flows";
+import { api, QR, useTask, Birthday } from "./flows";
 import { Menu, X } from "lucide-react";
 const rel = ["zone", "category", "item", "rate", "stock", "supplier", "staff"];
 const captions: Record<string, string> = {
@@ -32,6 +32,7 @@ const captions: Record<string, string> = {
   private: "Частно",
   note: "Бележка",
   offer: "Индивидуална оферта",
+  byPhone: "По телефона",
   email: "Имейл",
   deletion: "Заявка за изтриване",
   time: "Час",
@@ -383,6 +384,7 @@ function Editor({
 export default function Admin({ rows: pub }: { rows: Rows }) {
   const [data, set] = useState<any>(),
     [page, go] = useState("home"),
+    [phoneEntry, setPhoneEntry] = useState(false),
     [editing, edit] = useState<Row>(),
     [mobile, toggle] = useState(false),
     [time, tick] = useState(Date.now()),
@@ -457,6 +459,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
             className={x === page ? "selected" : ""}
             key={x}
             onClick={() => {
+              setPhoneEntry(false);
               go(x);
               toggle(false);
               edit(undefined);
@@ -516,6 +519,31 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
           <Finance rows={rows} />
         ) : (
           <>
+            {k === "booking" && access.includes("booking") && (
+              <>
+                <button
+                  className="btn"
+                  onClick={() => setPhoneEntry(!phoneEntry)}
+                >
+                  {phoneEntry ? "Затвори формата" : "+ Резервация по телефона"}
+                </button>
+                {phoneEntry && (
+                  <div className="phone-entry">
+                    <Birthday
+                      rows={pub}
+                      track={false}
+                      reception={() => {
+                        setPhoneEntry(false);
+                        msg("Телефонната резервация е записана.");
+                        api("admin")
+                          .then(set)
+                          .catch((e) => msg(e.message));
+                      }}
+                    />
+                  </div>
+                )}
+              </>
+            )}
             {fields[k] &&
               access.includes(k) &&
               !["site", "settings", "active"].includes(page) && (

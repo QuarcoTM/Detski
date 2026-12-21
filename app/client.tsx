@@ -19,17 +19,19 @@ import {
 import { Rows, Row, money, day } from "../lib/model";
 import { links, more, sections } from "../lib/routes";
 import { Brand, Home } from "./identity";
-import { Birthday, Food, Profile, Events } from "./flows";
+import { Birthday, Food, Profile, Events, SameDay } from "./flows";
 import Admin from "./admin";
 const url = (key: string) => sitePath(key === "home" ? "/" : "/" + key);
 export default function Client({
   rows,
   route,
   id,
+  pendingTitle,
 }: {
   rows: Rows;
   route: string;
   id?: string;
+  pendingTitle?: string;
 }) {
   const list = (k: string) => rows.filter((r) => r.kind === k),
     s = list("site")[0],
@@ -104,7 +106,7 @@ export default function Client({
         );
       });
 
-  if (route === "admin") return <Admin rows={rows} />;
+  if (route === "admin" && !pendingTitle) return <Admin rows={rows} />;
   const current =
     route === "zone" ? "zones" : route === "birthday" ? "parties" : route;
   const link = ([key, name]: string[]) => (
@@ -173,8 +175,12 @@ export default function Client({
         </div>
       </header>
       {s.closed && <div className="notice">Центърът е временно затворен.</div>}
-      <main>
-        {route === "home" ? (
+      <main tabIndex={-1} aria-busy={!!pendingTitle}>
+        {pendingTitle ? (
+          <div className="wrap sub">
+            <h1>{pendingTitle}</h1>
+          </div>
+        ) : route === "home" ? (
           <Home site={s} gallery={list("gallery")} />
         ) : (
           <div className={"wrap sub page-" + route}>
@@ -292,6 +298,7 @@ export default function Client({
                       Празнична маса в общата зала и време за игра с приятели.
                       Изберете пакет и добавете меню, украса или аниматор.
                     </p>
+                    <SameDay phone={s.phone} />
                     <Link className="btn" href="/birthday">
                       <CalendarDays size={19} />
                       Запази рожден ден

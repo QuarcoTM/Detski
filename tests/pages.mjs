@@ -11,6 +11,44 @@ const browser = await chromium.launch({
 try {
   const p = await browser.newPage({ viewport: { width: 390, height: 900 } });
   const errors = [];
+  let catalogs = 0,
+    documents = 0;
+  p.on("request", (r) => {
+    if (r.url().endsWith("?catalog")) catalogs++;
+    if (r.resourceType() === "document") documents++;
+  });
+  async function checkHero() {
+    await p
+      .locator(".scene img")
+      .evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+    const positions = () =>
+      p
+        .locator(".cover h1,.hero-links,.controls,.portals")
+        .evaluateAll((nodes) =>
+          nodes.map((el) => el.getBoundingClientRect().toJSON()),
+        );
+    const fixed = await positions();
+    for (let i = 1; i <= 4; i++) {
+      await p.getByRole("button", { name: "Следваща снимка" }).click();
+      await p
+        .locator(".photos img")
+        .nth(i % 4)
+        .evaluate((img) => img.decode());
+      await p.locator('.photos img[aria-hidden="false"]').nth(0).waitFor();
+      await p.waitForFunction(
+        (n) =>
+          document
+            .querySelectorAll(".photos img")
+            [n]?.getAttribute("aria-hidden") === "false",
+        i % 4,
+      );
+      assert.deepEqual(await positions(), fixed);
+      if (i === 3 && p.viewportSize().width === 390) {
+        await p.waitForTimeout(500);
+        await p.screenshot({ path: ".data-slide.png" });
+      }
+    }
+  }
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => {
     if (m.type() === "error") console.log(m.text().slice(0, 200));
@@ -54,6 +92,8 @@ try {
   ]) {
     const res = await p.goto(site + path, { waitUntil: "domcontentloaded" });
     console.log(path, res.status());
+    if (path === "admin/") await p.waitForURL(/profile/);
+    await p.locator('main[aria-busy="false"]').waitFor({ timeout: 15000 });
     await p.locator("header").waitFor({ timeout: 15000 });
     await p.waitForTimeout(300);
     assert.equal(
@@ -88,7 +128,8 @@ try {
       await p.locator(".foot .fine button").click();
       await p.getByRole("button", { name: "Запази", exact: true }).click();
       await p.evaluate(() => window.scrollTo(0, 0));
-      await p.locator(".scene img").evaluate((img) => img.decode());
+      await checkHero();
+      await p.waitForTimeout(460);
       await p.screenshot({ path: ".data-pages-mobile.png", fullPage: true });
       await p.locator(".toggle svg").click();
       await p
@@ -97,11 +138,47 @@ try {
       await p.locator(".toggle svg").click();
       await p.locator("nav").waitFor({ state: "hidden" });
       await p.setViewportSize({ width: 1440, height: 950 });
+      await checkHero();
+      await p.waitForTimeout(460);
       await p.screenshot({ path: ".data-pages-desktop.png", fullPage: true });
+      const startCount = catalogs;
+      await p.locator('nav a[href="/Detski/zones/"]').click();
+      await p.locator(".zone").first().click();
+      await p.locator("article").waitFor();
+      await p.goBack();
+      await p.locator(".zone").first().waitFor();
+      await p.locator('nav a[href="/Detski/parties/"]').click();
+      await p.locator(".package").first().click();
+      await p.locator(".party-summary").waitFor();
+      assert.equal(documents, 1);
+      assert.equal(catalogs, startCount);
+      console.log(
+        "Hero stable at 390 and 1440. In-page routes",
+        documents,
+        "document,",
+        catalogs,
+        "catalog request(s)",
+      );
     }
     if (path === "admin/") assert.match(p.url(), /profile/);
     if (path === "birthday/") {
       await p.locator(".party-summary").waitFor();
+      await p
+        .getByText("Резервации за днес приемаме само по телефона.", {
+          exact: false,
+        })
+        .first()
+        .waitFor();
+      const today = await p.evaluate(() =>
+        new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Sofia" }),
+      );
+      const todayCell = p.locator('[data-date="' + today + '"]');
+      if (await todayCell.count()) assert.ok(await todayCell.isDisabled());
+      assert.ok(
+        (await p
+          .locator('[data-date][aria-pressed="true"]')
+          .getAttribute("data-date")) > today,
+      );
       await p
         .getByRole("button", { name: "Продължи" })
         .click({ timeout: 15000 });

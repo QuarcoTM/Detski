@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -88,63 +88,50 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
     gallery.find((x) => x.id === id)?.image || "/" + id + ".webp";
   const slides = [
     {
-      title: site.heading.replace("е детска игра.", "е|детска игра."),
-      copy: site.text,
       img: site.image,
       alt: "Две деца се смеят в басейн с цветни топки",
-      label: "Семеен детски център в Кюстендил",
-      path: "birthday",
-      cta: "Запази рожден ден",
-      other: "zones",
-      secondary: "Разгледай детските зони",
+      label: "Игра",
     },
     {
-      title: "Пожелай си |нещо!",
-      copy: "От първия балон до последното парче торта. Изберете меню, украса и игри за вашия празник.",
       img: visual("party"),
       alt: "Детски рожден ден с торта и балони",
       label: "Рождени дни",
-      path: "birthday",
-      cta: "Запази рожден ден",
-      other: "parties",
-      secondary: "Виж пакетите",
     },
     {
-      title: "Време за |кафе.",
-      copy: "Докато децата играят, съберете се около масата за нещо вкусно от кухнята и бара.",
       img: visual("kitchen"),
       alt: "Капучино и палачинки в семейно кафе",
       label: "Кухня и бар",
-      path: "menu",
-      cta: "Разгледай менюто",
-      other: "hall",
-      secondary: "Виж общата зала",
     },
     {
-      title: "За всекиго |има игра.",
-      copy: "Открийте трите детски зони и изберете откъде да започне вашето приключение.",
       img: visual("rooms"),
-      alt: "Светъл детски кът с дървени къщички",
+      alt: "Дървена къщичка с права зелена пързалка и басейн с топки",
       label: "Детски зони",
-      path: "zones",
-      cta: "Разгледай зоните",
-      other: "prices",
-      secondary: "Виж цените",
     },
   ];
-  const slide = slides[index],
-    parts = slide.title.split("|");
+  const photos = useRef<HTMLDivElement>(null);
+  const target = useRef(0);
+  async function select(n: number) {
+    const i = (n + slides.length) % slides.length;
+    target.current = i;
+    const photo = photos.current?.querySelectorAll("img")[i];
+    if (!photo) return;
+    try {
+      await photo.decode();
+    } catch {
+      if (!photo.naturalWidth) return;
+    }
+    if (i === target.current) show(i);
+  }
+  const parts = site.heading
+    .replace("е детска игра.", "е|детска игра.")
+    .split("|");
   return (
     <div className="landing">
-      <section
-        className="cover"
-        aria-label="Детски център в Кюстендил"
-        aria-roledescription="Карусел"
-      >
-        <div className="cover-copy" aria-live="polite">
+      <section className="cover" aria-label="Детски център в Кюстендил">
+        <div className="cover-copy">
           <div className="local">
-            {index === 0 && <MapPin size={18} strokeWidth={2.5} />}
-            {slide.label}
+            <MapPin size={18} strokeWidth={2.5} />
+            Семеен детски център в Кюстендил
           </div>
           <h1>
             {parts[0]}
@@ -167,23 +154,24 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
               </>
             )}
           </h1>
-          <p>{slide.copy}</p>
+          <p>{site.text}</p>
           <div className="hero-links">
-            <a className="btn yellow" href={sitePath("/" + slide.path)}>
-              {slide.path === "birthday" ? (
-                <Cake size={21} />
-              ) : (
-                <ArrowUpRight size={20} />
-              )}
-              {slide.cta}
+            <a className="btn yellow" href={sitePath("/birthday")}>
+              <Cake size={21} />
+              Запази рожден ден
             </a>
-            <a className="explore" href={sitePath("/" + slide.other)}>
-              {slide.secondary}
+            <a className="explore" href={sitePath("/zones")}>
+              Разгледай детските зони
               <ArrowRight size={19} />
             </a>
           </div>
         </div>
-        <div className="scene" data-slide={index}>
+        <div
+          className="scene"
+          role="group"
+          aria-label="Снимки на центъра"
+          aria-roledescription="Карусел"
+        >
           <svg width="0" height="0" aria-hidden="true" className="mask-def">
             <defs>
               <clipPath id="cloud" clipPathUnits="objectBoundingBox">
@@ -191,12 +179,17 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
               </clipPath>
             </defs>
           </svg>
-          <img
-            key={slide.img}
-            src={imagePath(slide.img)}
-            fetchPriority="high"
-            alt={slide.alt}
-          />
+          <div className="photos" ref={photos} aria-live="polite">
+            {slides.map(({ img, alt }, i) => (
+              <img
+                key={i}
+                src={imagePath(img)}
+                fetchPriority={i === 0 ? "high" : "low"}
+                alt={alt}
+                aria-hidden={i !== index}
+              />
+            ))}
+          </div>
           <Sunshine />
           <Flight />
           <svg className="rays" aria-hidden="true" viewBox="0 0 69 70">
@@ -212,7 +205,7 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
             <button
               type="button"
               aria-label="Предишна снимка"
-              onClick={() => show((index + slides.length - 1) % slides.length)}
+              onClick={() => select(target.current - 1)}
             >
               <ArrowLeft size={18} />
             </button>
@@ -223,13 +216,13 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
                 type="button"
                 aria-label={slide.label}
                 aria-pressed={i === index}
-                onClick={() => show(i)}
+                onClick={() => select(i)}
               />
             ))}
             <button
               type="button"
               aria-label="Следваща снимка"
-              onClick={() => show((index + 1) % slides.length)}
+              onClick={() => select(target.current + 1)}
             >
               <ArrowRight size={18} />
             </button>

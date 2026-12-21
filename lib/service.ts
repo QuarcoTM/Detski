@@ -15,6 +15,7 @@ import {
   Row,
   Rows,
   day,
+  phoneOnly,
   now,
   clock,
   roles,
@@ -314,7 +315,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           });
       };
       const notify = async (r: Row) => {
-        if (env.RESEND_API_KEY && env.MAIL_FROM)
+        if (r.email && env.RESEND_API_KEY && env.MAIL_FROM)
           await save({
             id: id(),
             kind: "mail",
@@ -452,6 +453,15 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
       if (action === "slots" || action === "book") {
         const d = date(a.date),
           h = all("holiday").find((r) => r.date === d) || s;
+        const today = day();
+        const phoneBooking = a.byPhone === true;
+        if (phoneBooking)
+          check(
+            can("booking") && !a.secret,
+            "Нямате право да въвеждате телефонни резервации.",
+          );
+        check(d >= today, "Изберете предстояща дата.");
+        check(d !== today || phoneBooking, phoneOnly);
         const old = a.secret ? tracked() : undefined;
         if (old)
           check(
@@ -532,7 +542,8 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           kind: "booking",
           id: old?.id || id(),
           secret: old?.secret || token(),
-          owner: old?.owner || current?.id,
+          owner: phoneBooking ? undefined : old ? old.owner : current?.id,
+          byPhone: phoneBooking || old?.byPhone === true,
           created: now(),
           date: d,
           time: slot.id,
@@ -546,7 +557,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           total,
           status: "Нова",
           name: str(a.name),
-          email: email(a.email),
+          email: phoneBooking && !a.email ? "" : email(a.email),
           phone: z
             .string()
             .regex(/^[+\d ()-]{7,22}$/)
@@ -861,6 +872,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           "item",
           "category",
           "booking",
+          ...(a.byPhone === true ? ["user", "staff", "session"] : []),
         ]
       : action === "profile"
         ? ["user", "staff", "session", "card", "signup", "booking"]

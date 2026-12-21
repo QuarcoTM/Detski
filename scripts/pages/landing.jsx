@@ -4,6 +4,14 @@ import { seed } from "../../lib/seed";
 export const landingRows = seed.filter(
   (r) => r.kind === "site" || r.kind === "legal",
 );
-export const html = renderToStaticMarkup(
-  <Client route="home" rows={landingRows} />,
-);
+export function prerender(path, title) {
+  const [route, id] = (path || "home").split("/");
+  return renderToStaticMarkup(
+    <Client
+      route={route}
+      id={id}
+      rows={landingRows}
+      pendingTitle={path ? title : undefined}
+    />,
+  );
+}

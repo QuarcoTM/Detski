@@ -756,15 +756,31 @@ nav .current:after {
 .mask-def {
   position: absolute;
 }
-.scene img,
+.photos,
 .scene:before {
   width: 100%;
   height: 100%;
   position: absolute;
   inset: 0;
   clip-path: url(#cloud);
+}
+.photos {
+  isolation: isolate;
+}
+.photos img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: 56% 45%;
+  opacity: 0;
+  transition: opacity 0s 440ms;
+}
+.photos img[aria-hidden="false"] {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 440ms ease-in-out;
 }
 .scene:before {
   content: "";
@@ -772,7 +788,7 @@ nav .current:after {
   transform: rotate(8deg) translate(0.1%, 1%);
   z-index: -1;
 }
-.scene:not([data-slide="0"]) img {
+.photos img:not(:first-child) {
   object-position: 72% 45%;
 }
 .sunshine,
@@ -1677,4 +1693,33 @@ nav .current:after {
   .mast .brand {
     font-size: 4.65vw;
   }
+}
+
+.same-day {
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 0 0 18px;
+  color: var(--ink);
+}
+.same-day a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.phone-entry {
+  margin: 18px 0;
+}
+.phone-entry .line {
+  flex-wrap: wrap;
+}
+
+.public main:focus {
+  outline: none;
+}
+.public main[aria-busy="true"] {
+  min-height: 80vh;
 }

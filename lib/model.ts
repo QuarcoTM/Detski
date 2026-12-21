@@ -3,6 +3,13 @@ export type Rows = Row[];
 export const money = (x: number) => Number(x).toFixed(2) + " €";
 export const day = (d = new Date()) =>
   d.toLocaleDateString("sv-SE", { timeZone: "Europe/Sofia" });
+// Add a calendar day in Sofia even on 23/25-hour days.
+export function tomorrow(today = day()) {
+  const d = new Date(today + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+export const phoneOnly = "Резервации за днес приемаме само по телефона.";
 export const clock = (d = new Date()) =>
   d
     .toLocaleTimeString("bg-BG", {

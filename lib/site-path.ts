@@ -6,6 +6,7 @@ export function sitePath(path: string) {
   return basePath + url.pathname.replace(/\/?$/, "/") + url.search + url.hash;
 }
 export function imagePath(path: string) {
+  if (path === "/rooms.webp") path += "?open-slide";
   if (!basePath || !path?.startsWith("/")) return path;
   return path.startsWith("/api/media/")
     ? endpoint + "?media=" + encodeURIComponent(path.slice(11))

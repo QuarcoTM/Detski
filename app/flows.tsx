@@ -3,10 +3,16 @@ import { siteFetch, sitePath, imagePath, endpoint } from "../lib/site-path";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Rows, Row, money, day } from "../lib/model";
+import { Rows, Row, money, day, tomorrow, phoneOnly } from "../lib/model";
 import QRCode from "qrcode";
 import { Sunshine } from "./identity";
-import { ArrowRight, CakeSlice, CalendarDays, UsersRound } from "lucide-react";
+import {
+  ArrowRight,
+  CakeSlice,
+  CalendarDays,
+  UsersRound,
+  Phone,
+} from "lucide-react";
 export async function api(action: string, params: object = {}) {
   const res = await siteFetch("/api", {
     method: "POST",
@@ -58,9 +64,11 @@ export function QR({ value }: { value: string }) {
   return src ? <img src={src} alt="QR код" /> : null;
 }
 function Calendar({
+  min,
   value,
   choose,
 }: {
+  min: string;
   value: string;
   choose: (d: string) => void;
 }) {
@@ -72,7 +80,7 @@ function Calendar({
       <input
         aria-label="Месец"
         type="month"
-        min={day().slice(0, 7)}
+        min={min.slice(0, 7)}
         value={month}
         onChange={(e) => e.target.value && change(e.target.value)}
       />
@@ -85,7 +93,9 @@ function Calendar({
           return (
             <button
               key={d}
-              disabled={d < day()}
+              disabled={d < min}
+              data-date={d}
+              aria-pressed={d === value}
               style={{
                 gridColumnStart: i ? undefined : first + 1,
                 padding: "10px 0",
@@ -136,10 +146,35 @@ function Pick({
     </div>
   ));
 }
-export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
+export function SameDay({ phone }: { phone?: string }) {
+  return (
+    <p className="same-day">
+      {phoneOnly}{" "}
+      {phone?.trim() && (
+        <a href={"tel:" + phone.replace(/[^+0-9]/g, "")}>
+          <Phone size={16} /> {phone}
+        </a>
+      )}
+    </p>
+  );
+}
+export function Birthday({
+  rows,
+  track,
+  reception,
+}: {
+  rows: Rows;
+  track: boolean;
+  reception?: () => void;
+}) {
+  const byPhone = !!reception;
+  const [today, setToday] = useState(() => day());
+  const min = byPhone ? today : tomorrow(today);
+  const phone = rows.find((x) => x.kind === "site")?.phone;
+
   const list = (k: string) => rows.filter((r) => r.kind === k && !r.sold);
   const [data, set] = useState<any>({
-      date: day(new Date(Date.now() + 86400000)),
+      date: min,
       duration: 2,
       pack: list("package")[0]?.id,
       kids: 1,
@@ -152,7 +187,33 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
     [search, lookup] = useState(track);
   const { run, busy, notice, set: message } = useTask();
   const edit = (o: object) => set({ ...data, ...o });
-  const payload = JSON.stringify(data);
+  // Do not send contact details or repeat the quote when the time alone changes.
+  const payload = JSON.stringify({
+    byPhone,
+    date: data.date,
+    duration: data.duration,
+    kids: data.kids,
+    adults: data.adults,
+    pack: data.pack,
+    cart: data.cart,
+    code: data.code,
+    secret: data.secret,
+  });
+  useEffect(() => {
+    const refresh = () => setToday(day());
+    const timer = setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  useEffect(() => {
+    if (data.date < min && !search && !record) {
+      next(0);
+      set((d: any) => ({ ...d, date: min, time: "" }));
+    }
+  }, [min, data.date, search, record]);
   useEffect(() => {
     const p = new URLSearchParams(location.search).get("package");
     set((d: any) => ({
@@ -166,7 +227,7 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
         .catch((e) => message(e.message));
   }, [track, message]);
   useEffect(() => {
-    if (search || record) return;
+    if (search || record || data.date < min) return;
     let live = true;
     update(null);
     const timer = setTimeout(
@@ -181,13 +242,13 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
           .catch((e) => {
             if (live) message(e.message);
           }),
-      230,
+      data.code ? 230 : 0,
     );
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [payload, search, record, message]);
+  }, [payload, search, record, message, min, data.date, data.code]);
   const steps = [
     "Дата",
     "Свободен час",
@@ -294,7 +355,7 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
         {notice}
       </form>
     );
-  const valid = quote?.slots.some((x: Row) => x.id === data.time && x.free);
+  const valid = quote?.slots?.some((x: Row) => x.id === data.time && x.free);
   const input = (k: string, label: string, type = "text") => (
     <label>
       {label}
@@ -309,10 +370,12 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
   return (
     <>
       <div className="line">
-        <h1>Запази рожден ден</h1>
-        <Link className="more" href="/track">
-          Проследи заявка <ArrowRight size={19} />
-        </Link>
+        {byPhone ? <h3>Резервация по телефона</h3> : <h1>Запази рожден ден</h1>}
+        {!byPhone && (
+          <Link className="more" href="/track">
+            Проследи заявка <ArrowRight size={19} />
+          </Link>
+        )}
       </div>
       <div className="grid2">
         <div className="panel">
@@ -324,10 +387,15 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
           />
           <h2>{steps[step]}</h2>
           {step === 0 ? (
-            <Calendar
-              value={data.date}
-              choose={(date) => edit({ date, time: "" })}
-            />
+            <>
+              {!byPhone && <SameDay phone={phone} />}
+              <Calendar
+                key={min}
+                min={min}
+                value={data.date}
+                choose={(date) => edit({ date, time: "" })}
+              />
+            </>
           ) : step === 1 ? (
             <>
               <p>Заетите часове са неактивни.</p>
@@ -395,7 +463,7 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
           ) : step === 10 ? (
             <>
               {input("name", "Име на възрастен")}
-              {input("email", "Имейл", "email")}
+              {input("email", byPhone ? "Имейл (по избор)" : "Имейл", "email")}
               {input("phone", "Телефон", "tel")}
               {input("note", "Бележка (по избор)")}
               {input("code", "Промокод (по избор)")}
@@ -444,21 +512,39 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
               </button>
             )}
             <button
-              disabled={busy || !quote || (step > 0 && !valid)}
+              disabled={
+                busy || data.date < min || !quote || (step > 0 && !valid)
+              }
               className="btn yellow"
               onClick={() => {
                 if (
                   step === 10 &&
-                  (!data.name || !data.email?.includes("@") || !data.phone)
+                  (!data.name ||
+                    ((!byPhone || data.email) && !data.email?.includes("@")) ||
+                    !data.phone)
                 )
                   return message("Попълнете данните за контакт.");
+                if (data.date < (byPhone ? day() : tomorrow())) {
+                  setToday(day());
+                  return;
+                }
                 if (step < 11) next(step + 1);
                 else
                   run(async () => {
+                    if (
+                      byPhone &&
+                      !confirm("Записване на телефонната резервация?")
+                    )
+                      return;
                     const r = await api("book", {
                       ...data,
+                      byPhone,
                       total: quote.total,
                     });
+                    if (reception) {
+                      reception();
+                      return;
+                    }
                     show(r);
                     history.replaceState(
                       null,
@@ -468,7 +554,11 @@ export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
                   });
               }}
             >
-              {step === 11 ? "Изпрати заявка" : "Продължи"}
+              {step === 11
+                ? byPhone
+                  ? "Запиши резервация"
+                  : "Изпрати заявка"
+                : "Продължи"}
             </button>
           </div>
         </div>

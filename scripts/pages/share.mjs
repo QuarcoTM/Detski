@@ -12,6 +12,7 @@ try {
   });
   const html = (await readFile("index.html", "utf8"))
     .replaceAll("/Detski/", "/")
+    .replace(/<link[^>]+as="fetch"[^>]+>/g, "")
     .replace(/<script[^>]*><\/script>/g, "")
     .replace(
       '<link rel="preconnect" href="https://ufppcglkodrrgsiwcekh.supabase.co">',
