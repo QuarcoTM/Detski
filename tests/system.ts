@@ -1,0 +1,209 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID, createHash } from "node:crypto";
+import { dispatch } from "../lib/service";
+import { transact } from "../lib/db";
+import { cost, roles, now, day } from "../lib/model";
+process.env.DATA_PATH = "memory://";
+process.env.OWNER_EMAIL = "owner@example.test";
+const owner = (action: string, data: object = {}) =>
+  dispatch({ action, ...data }, "s0");
+const add = (kind: string, data: object) => owner("save", { kind, data });
+const records = async () => (await owner("admin")).records;
+test("roles, sessions and least privilege", async () => {
+  await transact(async ({ save }) => {
+    for (const [i, role] of roles.entries()) {
+      await save({
+        kind: "user",
+        id: "u" + i,
+        email: i ? "staff" + i + "@example.test" : process.env.OWNER_EMAIL,
+      });
+      await save({
+        kind: "session",
+        id: createHash("sha256")
+          .update("s" + i)
+          .digest("hex"),
+        owner: "u" + i,
+        until: Date.now() + 360000,
+      });
+      if (i) await save({ kind: "staff", id: "st" + i, owner: "u" + i, role });
+    }
+  });
+  await assert.rejects(dispatch({ action: "admin" }));
+  for (const [i, role] of roles.entries()) {
+    const d = await dispatch({ action: "admin" }, "s" + i);
+    assert.equal(d.current.role, role);
+    assert.equal(d.access.includes("income"), i < 2);
+    assert.equal(d.access.includes("staff"), i === 0);
+    if (i > 1)
+      await assert.rejects(
+        dispatch({ action: "save", kind: "settings", data: {} }, "s" + i),
+      );
+  }
+});
+test("concurrent bookings, DB trigger, edits and cancellation", async () => {
+  const b = {
+    action: "book",
+    date: "2099-01-03",
+    time: "12:00",
+    duration: 2,
+    pack: "p0",
+    kids: 3,
+    adults: 4,
+    name: "Test",
+    phone: "123456789",
+    email: "guest@example.test",
+    total: 108,
+  };
+  await assert.rejects(dispatch({ ...b, total: 1, request: randomUUID() }));
+  const req = () => dispatch({ ...b, request: randomUUID() });
+  const result = await Promise.allSettled([req(), req(), req()]);
+  assert.equal(result.filter((x) => x.status === "fulfilled").length, 2);
+  const r = (result[0] as PromiseFulfilledResult<any>).value;
+  await assert.rejects(
+    transact(async ({ save }) =>
+      save({ ...r, id: randomUUID(), request: randomUUID() }),
+    ),
+    /capacity/,
+  );
+  await assert.rejects(
+    owner("manage", {
+      id: r.id,
+      tables: 2,
+      private: true,
+      status: "Потвърдена",
+    }),
+  );
+  await dispatch({ action: "cancel", secret: r.secret });
+  const q = await req();
+  const updated = await dispatch({
+    ...b,
+    secret: q.secret,
+    time: "16:00",
+    request: randomUUID(),
+  });
+  assert.equal(updated.id, q.id);
+  await owner("manage", {
+    id: q.id,
+    tables: 2,
+    private: true,
+    status: "Потвърдена",
+  });
+  await assert.rejects(
+    dispatch({ ...b, time: "15:00", request: randomUUID() }),
+  );
+});
+test("one visit per card and time pricing", async () => {
+  const { id } = await add("card", {
+    type: "Посещения",
+    balance: 2,
+    name: "Adult",
+    date: "2099-01-01",
+    price: 10,
+  });
+  const data = {
+    name: "1",
+    count: 1,
+    zone: "z1",
+    rate: "r1",
+    code: id,
+    start: now(),
+  };
+  const v = await add("visit", data);
+  await assert.rejects(add("visit", data));
+  await owner("finish", v);
+  await assert.rejects(owner("finish", v));
+  assert.equal((await records()).find((x: any) => x.id === id).balance, 1);
+  assert.equal(
+    cost(
+      {
+        id: "",
+        kind: "visit",
+        count: 2,
+        discount: 20,
+        ts: 0,
+        tariff: { price: 10, minutes: 60, step: 15, fee: 2 },
+      },
+      61 * 60000,
+    ).total,
+    21.6,
+  );
+});
+test("QR order, replay, kitchen, inventory, turnover", async () => {
+  const t = await add("table", { name: "T1", capacity: 6, active: true });
+  const stock = await add("stock", { name: "Cheese", qty: 5, price: 8 });
+  await add("recipe", { stock: stock.id, item: "i1", qty: 0.2 });
+  const { token, pin } = (await records()).find((x: any) => x.id === t.id);
+  const o = {
+    action: "order",
+    token,
+    pin,
+    total: 12,
+    cart: { i1: 2 },
+    request: randomUUID(),
+  };
+  await assert.rejects(dispatch({ ...o, token: "fake" }));
+  await assert.rejects(dispatch({ ...o, pin: "000000" }));
+  await assert.rejects(dispatch({ ...o, total: 1 }));
+  await dispatch(o);
+  await assert.rejects(dispatch(o));
+  const kitchen = (await dispatch({ action: "admin" }, "s5")).records;
+  assert.ok(
+    kitchen.every(
+      (x: any) => x.kind === "order" && !x.total && !x.items[0].sum,
+    ),
+  );
+  for (let stage = 0; stage < 5; stage++)
+    await owner("stage", { id: kitchen[0].id, stage });
+  const rows = await records();
+  assert.equal(rows.find((x: any) => x.id === stock.id).qty, 4.6);
+  assert.ok(
+    rows.some(
+      (x: any) => x.kind === "income" && x.price === 12 && x.date === day(),
+    ),
+  );
+});
+test("event capacity and profile separation", async () => {
+  const e = await add("event", {
+    name: "Workshop",
+    date: "2099-01-02",
+    time: "13:00",
+    capacity: 1,
+  });
+  await owner("signup", { ...e, email: "x@example.test" });
+  await assert.rejects(
+    dispatch({ action: "signup", ...e, email: "y@example.test" }),
+  );
+  const p = await dispatch({ action: "profile" }, "s2");
+  assert.ok(!p.records.some((r: any) => r.event === e.id));
+});
+test("staff deactivation applies to existing sessions", async () => {
+  await owner("save", {
+    kind: "staff",
+    data: {
+      id: "st5",
+      owner: "u5",
+      name: "Кухня",
+      role: roles[5],
+      disabled: true,
+    },
+  });
+  await assert.rejects(dispatch({ action: "admin" }, "s5"));
+});
+test("RLS and foreign key constraints", async () => {
+  await transact(
+    async ({ q }) => {
+      const tables = await q(
+        "select tablename,rowsecurity from pg_tables where schemaname='center'",
+      );
+      assert.equal(tables.length, 9);
+      assert.ok(tables.every((r) => r.rowsecurity));
+      const [count] = await q(
+        "select count(*) as n from pg_constraint where contype='f' and connamespace='center'::regnamespace",
+      );
+      assert.ok(Number(count.n) >= 4);
+    },
+    false,
+    [],
+  );
+});

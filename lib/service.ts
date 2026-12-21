@@ -1,0 +1,877 @@
+import { cookies } from "next/headers";
+import { createClient } from "@supabase/supabase-js";
+import {
+  randomUUID,
+  randomInt,
+  randomBytes,
+  createHash,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
+import { z } from "zod";
+import { transact } from "./db";
+import {
+  Row,
+  Rows,
+  day,
+  now,
+  clock,
+  roles,
+  rights,
+  exposed,
+  fields,
+  numeric,
+  bool,
+  options,
+  stages,
+  cost,
+} from "./model";
+import { Resend } from "resend";
+import Stripe from "stripe";
+const env = process.env;
+const remote = () => !!env.DATABASE_URL;
+const auth = () =>
+  createClient(env.SUPABASE_URL!, env.SUPABASE_PUBLISHABLE_KEY!, {
+    auth: { persistSession: false },
+  });
+const id = () => randomUUID(),
+  token = () => randomBytes(24).toString("hex"),
+  hash = (s: string) => createHash("sha256").update(s).digest("hex");
+export class Problem extends Error {}
+function check(ok: unknown, msg = "Проверете въведените данни."): asserts ok {
+  if (!ok) throw new Problem(msg);
+}
+const number = (n: unknown, min = 0, max = 10000) =>
+  z.coerce.number().int().min(min).max(max).parse(n);
+const str = (v: unknown) => z.string().trim().min(1).max(200).parse(v);
+const date = (v: unknown) => z.iso.date().parse(v);
+const email = (v: unknown) => z.email().parse(v).toLowerCase();
+const price = (v: number) => Math.round(v * 100) / 100;
+function actor(rows: Rows, sid: string) {
+  const session = rows.find(
+    (x) => x.kind === "session" && x.id === hash(sid) && x.until > Date.now(),
+  );
+  const u = rows.find((x) => x.kind === "user" && x.id === session?.owner);
+  if (!u) return;
+  const staff = rows.find((x) => x.kind === "staff" && x.owner === u.id);
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    points: u.points,
+    role:
+      u.email === env.OWNER_EMAIL
+        ? roles[0]
+        : staff && !staff.disabled
+          ? staff.role
+          : "",
+    deletion: u.deletion,
+  };
+}
+export async function identity() {
+  const sid = (await cookies()).get("center")?.value;
+  return sid
+    ? transact(async ({ rows }) => actor(rows, sid), false, [
+        "session",
+        "user",
+        "staff",
+      ])
+    : undefined;
+}
+export async function limit(key: string, max: number) {
+  const bucket = Math.floor(Date.now() / 60000);
+  const n = await transact(
+    async ({ q }) => {
+      const keyId = hash(key + bucket);
+      const [r] = await q(
+        `insert into center.journal as j values($1,'limit',jsonb_build_object('id',$1::text,'kind','limit','n',1,'bucket',$2::int)) on conflict(id) do update set data=jsonb_set(j.data,'{n}',to_jsonb((j.data->>'n')::int+1)) returning data`,
+        [keyId, bucket],
+      );
+      if (Math.random() < 0.03)
+        await q(
+          "delete from center.journal where kind='limit' and (data->>'bucket')::int<$1",
+          [bucket - 2],
+        );
+      return r.data.n;
+    },
+    false,
+    [],
+  );
+  check(n <= max, "Твърде много заявки. Опитайте след минута.");
+}
+export async function login(a: any) {
+  const e = email(a.email),
+    p = z.string().min(10).max(128).parse(a.password);
+  let uid: string | undefined;
+  if (remote()) {
+    const sb = auth();
+    if (a.action === "register") {
+      const { error } = await sb.auth.signUp({ email: e, password: p });
+      check(!error, "Регистрацията е неуспешна.");
+      return { message: "Проверете имейла за потвърждение и влезте." };
+    }
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: e,
+      password: p,
+    });
+    check(
+      !error && data.user?.email_confirmed_at,
+      "Проверете имейла и паролата.",
+    );
+    uid = data.user.id;
+  }
+  const sid = token();
+  await transact(async ({ rows, save }) => {
+    let u = rows.find((x) => x.kind === "user" && x.email === e);
+    if (!remote()) {
+      if (e === env.OWNER_EMAIL) {
+        check(
+          a.action === "login" && p === env.LOCAL_PASSWORD,
+          "Невалиден вход.",
+        );
+      } else if (a.action === "register") {
+        check(!u, "Профилът вече съществува.");
+        const salt = token();
+        u = {
+          kind: "user",
+          id: id(),
+          email: e,
+          salt,
+          digest: scryptSync(p, salt, 64).toString("hex"),
+        };
+        await save(u);
+      } else
+        check(
+          u?.digest &&
+            timingSafeEqual(
+              scryptSync(p, u.salt, 64),
+              Buffer.from(u.digest, "hex"),
+            ),
+          "Невалиден вход.",
+        );
+    }
+    if (!u) {
+      u = { kind: "user", id: uid || id(), email: e };
+      await save(u);
+    }
+    check(!uid || uid === u.id);
+    await save({
+      kind: "session",
+      id: hash(sid),
+      owner: u.id,
+      until: Date.now() + 8 * 3600000,
+    });
+  });
+  (await cookies()).set("center", sid, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: remote(),
+    path: "/",
+    maxAge: 28800,
+  });
+  return { message: "Успешен вход" };
+}
+function validate(k: string, input: any, rows: Rows) {
+  check(Object.hasOwn(fields, k));
+  const r: Row = { kind: k, id: input.id || id() };
+  for (const key of Object.keys(fields[k])) {
+    const v = input[key];
+    if (bool.includes(key)) r[key] = !!v;
+    else if (numeric.includes(key)) {
+      r[key] = z.coerce
+        .number()
+        .min(0)
+        .max(1e7)
+        .parse(v || 0);
+      check(
+        ["price", "qty", "fee", "child", "deposit", "min", "balance"].includes(
+          key,
+        ) || Number.isInteger(r[key]),
+      );
+      if (
+        ["capacity", "step", "minutes", "parallel", "count", "tables"].includes(
+          key,
+        )
+      )
+        check(r[key] > 0);
+      if (key === "discount") check(r[key] <= 100);
+    } else {
+      const t = (r[key] = z
+        .string()
+        .trim()
+        .max(8000)
+        .parse(v || ""));
+      if (["image", "logo"].includes(key) && t)
+        check(/^(https:\/\/|\/[\w-])/.test(t));
+      if (["color", "green", "accent"].includes(key))
+        check(/^#[a-f0-9]{6}$/i.test(t));
+      if (key === "name" || key === "heading" || key === "age") str(t);
+      if (key === "date" && ((k !== "stock" && k !== "movement") || t)) date(t);
+      if (key === "type") check(options[k].includes(t));
+      if (key === "role") check(roles.slice(1).includes(t));
+      if (["category", "stock", "staff", "item", "rate", "zone"].includes(key))
+        check(rows.some((x) => x.kind === key && x.id === t));
+      if (key === "owner" && (k === "staff" || t))
+        check(rows.some((x) => x.kind === "user" && x.id === t));
+      if (key === "start" || key === "end")
+        z.iso.datetime({ local: true }).parse(t);
+    }
+  }
+  if (k === "settings" || (k === "holiday" && !r.closed))
+    check(r.open < r.close && r.close <= 24);
+  if (k === "settings")
+    check(
+      r.reserve < r.capacity &&
+        r.prep <= r.open * 60 &&
+        r.clean <= (24 - r.close) * 60,
+      "Проверете местата и интервалите в рамките на деня.",
+    );
+  if (k === "event") check(/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time));
+  if (k === "promo") str(r.code);
+  if (k === "shift") check(r.end > r.start);
+  if (k === "gallery" || k === "site" || k === "zone" || k === "item")
+    check(!!r.image, "Добавете изображение.");
+  if (k === "staff")
+    check(
+      !rows.some((x) => x.kind === k && x.owner === r.owner && x.id !== r.id),
+    );
+  if (k === "card" && r.type !== "Месечна") check(r.balance > 0);
+  return r;
+}
+function free(active: Rows, b: Row, s: Row) {
+  return [
+    b.begin,
+    ...active.map((x) => x.begin).filter((t) => t > b.begin && t < b.finish),
+  ].every((t) => {
+    const overlap = active.filter((x) => x.begin <= t && x.finish > t);
+    return (
+      overlap.length < s.parallel &&
+      !overlap.some((x) => x.private) &&
+      (!b.private || !overlap.length) &&
+      overlap.reduce((a, x) => a + x.tables, b.tables) <= s.tables &&
+      overlap.reduce((a, x) => a + x.seats, b.seats) <=
+        s.capacity - (b.private ? 0 : s.reserve)
+    );
+  });
+}
+export async function dispatch(a: any, sid = ""): Promise<any> {
+  const action = str(a.action);
+  return transact(async ({ rows, save, remove }) => {
+    const all = (k: string) => rows.filter((r) => r.kind === k);
+    const get = (k: string, i: string) => {
+      const r = all(k).find((x) => x.id === i);
+      check(r, "Записът не е намерен.");
+      return r;
+    };
+    const current = actor(rows, sid),
+      access = rights(current?.role || "");
+    const can = (k: string) => access.includes(k);
+    const audit = async (k: string, i: string) =>
+      save({
+        kind: "audit",
+        id: id(),
+        created: now(),
+        actor: current?.email || "Гост",
+        action,
+        target: k,
+        record: i,
+      });
+    const s = all("settings")[0],
+      site = all("site")[0];
+    const available = (k: string, i: string) => {
+      const x = get(k, i);
+      check(
+        !x.hidden &&
+          !x.sold &&
+          (k !== "item" || !get("category", x.category).hidden),
+        "Изборът не е наличен.",
+      );
+      return x;
+    };
+    const income = async (type: string, amount: number, name: string) => {
+      if (amount > 0)
+        await save({
+          kind: "income",
+          id: id(),
+          type,
+          name,
+          price: price(amount),
+          date: day(),
+          created: now(),
+        });
+    };
+    const notify = async (r: Row) => {
+      if (env.RESEND_API_KEY && env.MAIL_FROM)
+        await save({
+          id: id(),
+          kind: "mail",
+          booking: r.id,
+          status: r.status,
+          created: now(),
+        });
+    };
+    if (action === "logout") {
+      const session = all("session").find((x) => x.id === hash(sid));
+      if (session) await remove(session);
+      return {};
+    }
+    if (action === "profile") {
+      if (!current) return {};
+      return {
+        current,
+        records: rows.filter(
+          (r) =>
+            ["card", "booking", "signup"].includes(r.kind) &&
+            r.owner === current.id,
+        ),
+      };
+    }
+    if (action === "account") {
+      check(current);
+      const u = get("user", current.id);
+      await save({ ...u, name: str(a.name), deletion: !!a.deletion });
+      return {};
+    }
+    if (action === "admin") {
+      check(access.length, "Нямате достъп.");
+      const records = rows.flatMap((r) => {
+        if (r.kind === "user")
+          return can("user")
+            ? [
+                {
+                  kind: r.kind,
+                  id: r.id,
+                  email: r.email,
+                  name: r.name,
+                  deletion: r.deletion,
+                  points: r.points,
+                },
+              ]
+            : [];
+        if (r.kind === "visit" && can("active") && !can("visit") && !r.end)
+          return [
+            {
+              id: r.id,
+              kind: r.kind,
+              name: r.name,
+              count: r.count,
+              zone: r.zone,
+              ts: r.ts,
+            },
+          ];
+        if (
+          r.kind === "order" &&
+          can("kitchen") &&
+          !can("order") &&
+          r.stage < 4
+        )
+          return [
+            {
+              id: r.id,
+              kind: r.kind,
+              tableName: r.tableName,
+              items: r.items.map((i: Row) => ({ name: i.name, qty: i.qty })),
+              stage: r.stage,
+              created: r.created,
+            },
+          ];
+        return can(r.kind) ||
+          (["rate", "zone"].includes(r.kind) && can("visit")) ||
+          (r.kind === "settings" && can("booking"))
+          ? [r]
+          : [];
+      });
+      return {
+        records,
+        access: ["home", ...access.filter((k) => k !== "home")],
+        current,
+      };
+    }
+    if (action === "signup") {
+      const e = available("event", a.id);
+      check(
+        !site.closed &&
+          e.date + "T" + e.time > now() &&
+          all("signup").filter((r) => r.event === e.id).length < e.capacity,
+        "Няма свободни места.",
+      );
+      await save({
+        kind: "signup",
+        id: id(),
+        event: e.id,
+        name: e.name,
+        email: email(a.email),
+        date: e.date,
+        owner: current?.id,
+      });
+      return { message: "Записването е прието." };
+    }
+    const tracked = () => {
+      const r = all("booking").find((x) => x.secret === a.secret && !!a.secret);
+      check(r, "Невалиден личен код.");
+      return r;
+    };
+    if (action === "track")
+      return {
+        ...tracked(),
+        payable: !!(
+          s.deposit &&
+          env.STRIPE_SECRET_KEY &&
+          env.STRIPE_WEBHOOK_SECRET
+        ),
+      };
+    if (action === "cancel") {
+      const r = tracked();
+      check(
+        r.deadline > now() &&
+          ["Нова", "Потвърдена"].includes(r.status) &&
+          !r.checkout &&
+          !r.paid,
+        "За отказ се свържете с центъра.",
+      );
+      r.status = "Отказана";
+      await save(r);
+      await audit("booking", r.id);
+      return r;
+    }
+    if (action === "slots" || action === "book") {
+      const d = date(a.date),
+        h = all("holiday").find((r) => r.date === d) || s;
+      const old = a.secret ? tracked() : undefined;
+      if (old)
+        check(
+          old.deadline > now() &&
+            !old.checkout &&
+            !old.paid &&
+            ["Нова", "Потвърдена"].includes(old.status),
+          "Промяна е възможна само чрез екипа.",
+        );
+      const duration = number(a.duration, 2, 5),
+        kids = number(a.kids, 1, 200),
+        adults = number(a.adults, 1, 200),
+        seats = kids + adults;
+      const pack = available("package", a.pack);
+      const lines = [
+        {
+          name: pack.name,
+          qty: 1,
+          sum: pack.price + pack.fee * (duration - 2) + kids * pack.child,
+        },
+      ];
+      for (const [i, n] of Object.entries(a.cart || {})) {
+        const qty = number(n, 0, 100);
+        if (!qty) continue;
+        const item = available(
+          all("extra").some((x) => x.id === i) ? "extra" : "item",
+          i,
+        );
+        check(item.kind !== "extra" || qty === 1);
+        lines.push({ name: item.name, qty, sum: item.price * qty });
+      }
+      const promo =
+        a.code &&
+        all("promo").find(
+          (x) => !x.hidden && x.date >= day() && x.code === a.code,
+        );
+      check(!a.code || promo, "Невалиден промокод.");
+      const total = price(
+        lines.reduce((sum, x) => sum + x.sum, 0) *
+          (1 - (promo?.discount || 0) / 100),
+      );
+      const active = all("booking").filter(
+        (r) =>
+          r.date === d &&
+          r.id !== old?.id &&
+          !["Отказана", "Приключена"].includes(r.status),
+      );
+      const slots: Row[] = [];
+      if (!site.closed && !h.closed && d >= day())
+        for (let m = h.open * 60; m <= (h.close - duration) * 60; m += 30) {
+          const time =
+            String(Math.floor(m / 60)).padStart(2, "0") +
+            ":" +
+            (m % 60 ? "30" : "00");
+          const b = {
+            id: time,
+            kind: "slot",
+            begin: m - s.prep,
+            finish: m + duration * 60 + s.clean,
+            seats,
+            tables: Math.ceil(seats / 6),
+          };
+          slots.push({
+            ...b,
+            free: d + "T" + time > now() && free(active, b, s),
+          });
+        }
+      if (action === "slots") return { slots, total, lines, notice: s.notice };
+      const slot = slots.find((x) => x.id === a.time && x.free);
+      check(slot, "Часът вече не е наличен.");
+      check(total === a.total, "Цените са променени. Проверете сумата.");
+      const dt = new Date(d + "T" + slot.id + "Z");
+      dt.setUTCHours(dt.getUTCHours() - s.notice);
+      const r: Row = {
+        ...slot,
+        attempt: old?.attempt || 0,
+        kind: "booking",
+        id: old?.id || id(),
+        secret: old?.secret || token(),
+        owner: old?.owner || current?.id,
+        created: now(),
+        date: d,
+        time: slot.id,
+        duration,
+        kids,
+        adults,
+        pack: pack.id,
+        cart: a.cart,
+        lines,
+        code: a.code,
+        total,
+        status: "Нова",
+        name: str(a.name),
+        email: email(a.email),
+        phone: z
+          .string()
+          .regex(/^[+\d ()-]{7,22}$/)
+          .parse(a.phone),
+        offer: !!a.offer,
+        note: z
+          .string()
+          .max(500)
+          .parse(a.note || ""),
+        reminder: !!a.reminder,
+        deadline: dt.toISOString().slice(0, 16),
+        request: z.uuid().parse(a.request),
+        private: false,
+      };
+      await save(r);
+      await notify(r);
+      await audit("booking", r.id);
+      return r;
+    }
+    if (action === "table" || action === "order") {
+      const t = all("table").find(
+        (x) =>
+          x.token === a.token && x.active && x.until > Date.now() && a.token,
+      );
+      check(t && !site.closed, "Невалидна или приключена сесия на масата.");
+      if (action === "table") return { name: t.name };
+      check(t.pin === a.pin, "Въведете ПИН кода от сервитьора.");
+      const items = Object.entries(a.cart).map(([key, value]) => {
+        const x = available("item", key),
+          qty = number(value, 1, 30);
+        return {
+          id: key,
+          name: x.name,
+          qty,
+          sum: price(qty * x.price),
+          type: get("category", x.category).type,
+        };
+      });
+      const total = price(items.reduce((n, x) => n + x.sum, 0));
+      check(
+        items.length && total === a.total,
+        "Проверете цените и количествата.",
+      );
+      check(
+        !all("order").some(
+          (r) => r.table === t.id && Date.now() - r.ts < 30000,
+        ),
+        "Изчакайте 30 секунди преди следващата поръчка.",
+      );
+      const r = {
+        kind: "order",
+        id: id(),
+        table: t.id,
+        tableName: t.name,
+        items,
+        total,
+        stage: 0,
+        created: now(),
+        ts: Date.now(),
+        request: z.uuid().parse(a.request),
+      };
+      await save(r);
+      return { message: "Приета за обработка · № " + r.id.slice(0, 8) };
+    }
+    if (action === "deposit") {
+      const b = tracked();
+      check(
+        env.STRIPE_SECRET_KEY &&
+          env.STRIPE_WEBHOOK_SECRET &&
+          env.SITE_URL &&
+          s.deposit &&
+          b.status === "Потвърдена" &&
+          !b.paid,
+        "Онлайн капаро не е налично.",
+      );
+      const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+      const url = env.SITE_URL + "/track#" + b.secret;
+      const session = await stripe.checkout.sessions.create(
+        {
+          mode: "payment",
+          metadata: { booking: b.id },
+          success_url: url,
+          cancel_url: url,
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: "eur",
+                unit_amount: Math.round(Math.min(b.total, s.deposit) * 100),
+                product_data: { name: "Капаро " + b.id },
+              },
+            },
+          ],
+        },
+        { idempotencyKey: b.id + "-" + (b.attempt || 0) },
+      );
+      await save({ ...b, checkout: session.id });
+      return { url: session.url };
+    }
+    check(current && access.length, "Изисква се служебен достъп.");
+    if (action === "stage") {
+      const r = get("order", a.id);
+      check(
+        (can("order") || (can("kitchen") && r.stage < 3)) &&
+          r.stage === a.stage &&
+          r.stage < stages.length - 1,
+      );
+      r.stage++;
+      if (r.stage === 5) {
+        for (const item of r.items) {
+          for (const recipe of all("recipe").filter(
+            (x) => x.item === item.id,
+          )) {
+            const x = get("stock", recipe.stock);
+            check(
+              x.qty >= recipe.qty * item.qty,
+              "Недостатъчна наличност · " + x.name,
+            );
+            x.qty = +(x.qty - recipe.qty * item.qty).toFixed(5);
+            await save(x);
+          }
+          await income(item.type, item.sum, item.name);
+        }
+      }
+      await save(r);
+      await audit(r.kind, r.id);
+      return {};
+    }
+    if (action === "manage") {
+      check(can("booking"));
+      const r = get("booking", a.id);
+      check(
+        !r.checkout || r.paid || a.status === "Потвърдена",
+        "Проверете чакащото плащане.",
+      );
+      check(
+        !["Отказана", "Приключена"].includes(r.status) &&
+          ["Нова", "Потвърдена", "Отказана", "Приключена"].includes(a.status),
+      );
+      if (a.status === "Приключена") {
+        check(r.status === "Потвърдена");
+        await income("Рожден ден", r.total - (r.paid || 0), r.id);
+        if (r.owner) {
+          const u = get("user", r.owner);
+          await save({
+            ...u,
+            points: (u.points || 0) + Math.floor(r.total * s.points),
+          });
+        }
+      }
+      if (r.status !== "Потвърдена" && a.status === "Потвърдена")
+        await notify({ ...r, status: a.status });
+      await save({
+        ...r,
+        status: a.status,
+        tables: number(a.tables, 1, s.tables),
+        private: !!a.private,
+      });
+      await audit(r.kind, r.id);
+      return {};
+    }
+    if (action === "finish") {
+      check(can("visit"));
+      const r = get("visit", a.id);
+      check(!r.end);
+      const c = cost(r);
+      if (r.card) {
+        const card = get("card", r.card);
+        if (r.credit) card.balance = Math.max(0, card.balance - c.elapsed);
+        if (r.voucher) card.balance = price(Math.max(0, card.balance - c.raw));
+        await save(card);
+      }
+      await save({ ...r, end: now(), total: c.total, elapsed: c.elapsed });
+      await income("Игра", c.total, r.name);
+      await audit(r.kind, r.id);
+      return {};
+    }
+    const k = str(a.kind);
+    check(can(k) && Object.hasOwn(fields, k));
+    const old = a.data?.id ? get(k, a.data.id) : undefined;
+    if (old)
+      check(!["movement", "visit", "income", "expense", "card"].includes(k));
+    if (action === "delete") {
+      check(
+        old &&
+          !["settings", "site", "staff", "zone", "legal"].includes(k) &&
+          !rows.some((x) => x !== old && Object.values(x).includes(old.id)),
+        "Записът се използва. Скрийте го вместо изтриване.",
+      );
+      await remove(old);
+      await audit(k, old.id);
+      return {};
+    }
+    check(action === "save" && (old || !["settings", "site"].includes(k)));
+    const r = validate(k, a.data, rows);
+    if (k === "settings") {
+      const active = all("booking").filter(
+        (b) =>
+          b.date >= day() && !["Отказана", "Приключена"].includes(b.status),
+      );
+      for (const b of active)
+        check(
+          free(
+            active.filter((t) => t.id !== b.id && t.date === b.date),
+            b,
+            r,
+          ),
+          "Настройките противоречат на активни резервации.",
+        );
+    }
+    if (k === "zone")
+      check(
+        r.capacity >=
+          all("visit")
+            .filter((x) => x.zone === r.id && !x.end)
+            .reduce((n, x) => n + x.count, 0),
+        "Има повече активни посещения.",
+      );
+    if (k === "holiday")
+      check(
+        !all(k).some((x) => x.id !== r.id && x.date === r.date),
+        "Вече има график за тази дата.",
+      );
+    r.created = old?.created || now();
+    if (k === "table") {
+      const keep = r.active && old?.active && old.until > Date.now();
+      r.token = keep ? old.token : token();
+      r.pin = keep ? old.pin : String(randomInt(100000, 1000000));
+      r.until = keep ? old.until : Date.now() + 6 * 3600000;
+    }
+    if (k === "visit") {
+      const z = get("zone", r.zone),
+        rate = get("rate", r.rate);
+      check(
+        !rate.hidden && rate.zone === r.zone && !z.hidden,
+        "Изберете тарифа за тази зона.",
+      );
+      check(
+        all(k)
+          .filter((x) => !x.end && x.zone === z.id)
+          .reduce((n, x) => n + x.count, 0) +
+          r.count <=
+          z.capacity,
+        "Недостатъчен капацитет.",
+      );
+      const offset = Date.parse(now() + "Z") - Date.parse(r.start + "Z");
+      check(offset >= 0 && offset <= 86400000, "Проверете началния час.");
+      Object.assign(r, {
+        ts: Date.now() - offset,
+        discount: s.discount,
+        tariff: rate,
+      });
+      if (r.code) {
+        const card = get("card", r.code);
+        check(
+          card.date >= day() &&
+            (card.balance > 0 || card.type === "Месечна") &&
+            !all(k).some((x) => x.card === card.id && !x.end),
+          "Картата е невалидна или заета.",
+        );
+        check(
+          card.type === "Семейна" || r.count === 1,
+          "Необходима е семейна карта.",
+        );
+        r.card = card.id;
+        r.cover = card.type;
+        if (card.type === "Часове") r.credit = card.balance;
+        else if (card.type === "Ваучер") r.voucher = card.balance;
+        else if (card.type !== "Месечна") {
+          check(card.balance >= 1);
+          card.balance--;
+          await save(card);
+        }
+      }
+    }
+    if (k === "card") await income("Абонамент", r.price, r.id);
+    if (k === "movement") {
+      const x = get("stock", r.stock);
+      x.qty =
+        r.type === "Инвентаризация"
+          ? r.qty
+          : x.qty + (r.type === "Брак" ? -1 : 1) * r.qty;
+      check(x.qty >= 0);
+      if (r.type === "Доставка") {
+        x.price = r.price;
+        x.date = r.date;
+        await save({
+          kind: "expense",
+          id: id(),
+          date: day(),
+          name: x.name,
+          type: "Доставки",
+          price: price(r.price * r.qty),
+        });
+      }
+      await save(x);
+    }
+    await save(r);
+    await audit(k, r.id);
+    return { id: r.id };
+  }, !["admin", "profile", "track", "slots", "table"].includes(action));
+}
+export async function deliver() {
+  if (!env.RESEND_API_KEY || !env.MAIL_FROM || !env.SITE_URL) return;
+  const messages = await transact(
+    async ({ rows }) =>
+      rows
+        .filter((r) => r.kind === "mail")
+        .slice(0, 10)
+        .map((m) => ({ m, b: rows.find((x) => x.id === m.booking)! })),
+    false,
+    ["mail", "booking"],
+  );
+  for (const { m, b } of messages) {
+    if (
+      !b ||
+      b.status === "Отказана" ||
+      b.status === "Приключена" ||
+      (m.status === "Напомняне за утре" && !b.reminder)
+    ) {
+      await transact(async ({ remove }) => remove(m));
+      continue;
+    }
+    const result = await new Resend(env.RESEND_API_KEY).emails.send(
+      {
+        from: env.MAIL_FROM,
+        to: b.email,
+        subject: "Резервация · " + m.status,
+        text:
+          b.date +
+          " " +
+          b.time +
+          " · № " +
+          b.id +
+          "\n" +
+          env.SITE_URL +
+          "/track#" +
+          b.secret,
+      },
+      { idempotencyKey: m.id },
+    );
+    if (!result.error) await transact(async ({ remove }) => remove(m));
+  }
+}

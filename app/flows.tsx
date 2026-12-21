@@ -1,0 +1,778 @@
+"use client";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Rows, Row, money, day } from "../lib/model";
+import QRCode from "qrcode";
+export async function api(action: string, params: object = {}) {
+  const res = await fetch("/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...params, action }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw Error(data.error || "Възникна грешка.");
+  return data;
+}
+export function useTask() {
+  const [msg, set] = useState(""),
+    [busy, wait] = useState(false);
+  async function run(fn: () => Promise<any>) {
+    if (busy) return;
+    wait(true);
+    set("");
+    try {
+      const r = await fn();
+      if (r?.message) set(r.message);
+    } catch (e) {
+      set(e instanceof Error ? e.message : "Няма връзка.");
+    } finally {
+      wait(false);
+    }
+  }
+  return {
+    run,
+    busy,
+    set,
+    notice: msg ? (
+      <div role="status" className="notice">
+        {msg}
+      </div>
+    ) : null,
+  };
+}
+export function QR({ value }: { value: string }) {
+  const [src, set] = useState("");
+  useEffect(() => {
+    QRCode.toDataURL(value, { width: 200 })
+      .then(set)
+      .catch(() => set(""));
+  }, [value]);
+  return src ? <img src={src} alt="QR код" /> : null;
+}
+function Calendar({
+  value,
+  choose,
+}: {
+  value: string;
+  choose: (d: string) => void;
+}) {
+  const [month, change] = useState(value.slice(0, 7) || day().slice(0, 7));
+  const [y, m] = month.split("-").map(Number),
+    first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  return (
+    <div>
+      <input
+        aria-label="Месец"
+        type="month"
+        min={day().slice(0, 7)}
+        value={month}
+        onChange={(e) => e.target.value && change(e.target.value)}
+      />
+      <div className="grid grid-cols-7 gap-1 my-4 text-center">
+        {"Пн Вт Ср Чт Пт Сб Нд".split(" ").map((x) => (
+          <span key={x}>{x}</span>
+        ))}
+        {Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
+          const d = month + "-" + String(i + 1).padStart(2, "0");
+          return (
+            <button
+              key={d}
+              disabled={d < day()}
+              style={{
+                gridColumnStart: i ? undefined : first + 1,
+                padding: "10px 0",
+              }}
+              className={"chip " + (value === d ? "on" : "")}
+              onClick={() => choose(d)}
+            >
+              {i + 1}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+function Pick({
+  items,
+  cart,
+  change,
+}: {
+  items: Rows;
+  cart: Record<string, number>;
+  change: (c: object) => void;
+}) {
+  return items.map((x) => (
+    <div key={x.id} className="line">
+      <div>
+        {x.name} · {money(x.price)}
+      </div>
+      {x.kind === "extra" ? (
+        <input
+          aria-label={x.name}
+          type="checkbox"
+          checked={!!cart[x.id]}
+          onChange={(e) => change({ ...cart, [x.id]: +e.target.checked })}
+        />
+      ) : (
+        <input
+          aria-label={x.name}
+          style={{ width: 90 }}
+          min={0}
+          max={100}
+          type="number"
+          value={cart[x.id] || 0}
+          onChange={(e) => change({ ...cart, [x.id]: +e.target.value })}
+        />
+      )}
+    </div>
+  ));
+}
+export function Birthday({ rows, track }: { rows: Rows; track: boolean }) {
+  const list = (k: string) => rows.filter((r) => r.kind === k && !r.sold);
+  const [data, set] = useState<any>({
+      date: day(new Date(Date.now() + 86400000)),
+      duration: 2,
+      pack: list("package")[0]?.id,
+      kids: 1,
+      adults: 1,
+      cart: {},
+    }),
+    [step, next] = useState(0),
+    [quote, update] = useState<any>(),
+    [record, show] = useState<Row>(),
+    [search, lookup] = useState(track);
+  const { run, busy, notice, set: message } = useTask();
+  const edit = (o: object) => set({ ...data, ...o });
+  const payload = JSON.stringify(data);
+  useEffect(() => {
+    const p = new URLSearchParams(location.search).get("package");
+    set((d: any) => ({
+      ...d,
+      pack: p || d.pack,
+      request: crypto.randomUUID(),
+    }));
+    if (track && location.hash)
+      api("track", { secret: location.hash.slice(1) })
+        .then(show)
+        .catch((e) => message(e.message));
+  }, [track, message]);
+  useEffect(() => {
+    if (search || record) return;
+    let live = true;
+    update(null);
+    const timer = setTimeout(
+      () =>
+        api("slots", JSON.parse(payload))
+          .then((r) => {
+            if (live) {
+              message("");
+              update(r);
+            }
+          })
+          .catch((e) => {
+            if (live) message(e.message);
+          }),
+      230,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [payload, search, record, message]);
+  const steps = [
+    "Дата",
+    "Свободен час",
+    "Продължителност",
+    "Пакет",
+    "Брой деца",
+    "Брой възрастни",
+    "Детско меню",
+    "За възрастните",
+    "Украса",
+    "Аниматор и услуги",
+    "Контакти",
+    "Преглед",
+  ];
+  if (record)
+    return (
+      <div className="panel">
+        <h2>Резервация · {record.status}</h2>
+        <p>№ {record.id}</p>
+        <h3>
+          {record.date} · {record.time} · {money(record.total)}
+        </h3>
+        <p>
+          {record.kids} деца и {record.adults} възрастни · {record.duration} ч.
+        </p>
+        {record.lines.map((l: Row) => (
+          <p key={l.name}>
+            {l.name} × {l.qty}
+          </p>
+        ))}
+        <p>Запазете личния код за проследяване и промени. Не го споделяйте.</p>
+        <code>{record.secret}</code>
+        <p>Срок за промени до {record.deadline.replace("T", " ")}</p>
+        <div className="chips">
+          {["Нова", "Потвърдена"].includes(record.status) &&
+            !record.paid &&
+            !record.checkout && (
+              <>
+                <button
+                  onClick={() => {
+                    set({ ...record, request: crypto.randomUUID() });
+                    show(undefined);
+                    lookup(false);
+                    next(0);
+                  }}
+                >
+                  Промени
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    confirm("Да откажем ли резервацията?") &&
+                    run(async () =>
+                      show(await api("cancel", { secret: record.secret })),
+                    )
+                  }
+                >
+                  Откажи
+                </button>
+              </>
+            )}
+          {record.payable && !record.paid && record.status === "Потвърдена" && (
+            <button
+              onClick={() =>
+                run(async () =>
+                  location.assign(
+                    (await api("deposit", { secret: record.secret })).url,
+                  ),
+                )
+              }
+            >
+              Плати капаро
+            </button>
+          )}
+        </div>
+        {record.paid && <p>Платено капаро · {money(record.paid)}</p>}
+        {notice}
+        <Link className="more" href="/birthday">
+          Нова заявка
+        </Link>
+      </div>
+    );
+  if (search)
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () =>
+            show(
+              await api(
+                "track",
+                Object.fromEntries(new FormData(e.currentTarget)),
+              ),
+            ),
+          );
+        }}
+      >
+        <h2>Проследяване</h2>
+        <label>
+          Личен код
+          <input required name="secret" />
+        </label>
+        <button className="btn">Провери</button>
+        {notice}
+      </form>
+    );
+  const valid = quote?.slots.some((x: Row) => x.id === data.time && x.free);
+  const input = (k: string, label: string, type = "text") => (
+    <label>
+      {label}
+      <input
+        type={type}
+        min={1}
+        value={data[k] ?? ""}
+        onChange={(e) => edit({ [k]: e.target.value })}
+      />
+    </label>
+  );
+  return (
+    <>
+      <div className="line">
+        <h1>Запази рожден ден</h1>
+        <Link href="/track">Проследи заявка →</Link>
+      </div>
+      <div className="grid2">
+        <div className="panel">
+          <small>Стъпка {step + 1} от 12</small>
+          <progress
+            className="w-full accent-green-800"
+            max={12}
+            value={step + 1}
+          />
+          <h2>{steps[step]}</h2>
+          {step === 0 ? (
+            <Calendar
+              value={data.date}
+              choose={(date) => edit({ date, time: "" })}
+            />
+          ) : step === 1 ? (
+            <>
+              <p>Заетите часове са неактивни.</p>
+              <div className="chips">
+                {quote?.slots.map((x: Row) => (
+                  <button
+                    disabled={!x.free}
+                    className={data.time === x.id ? "on" : ""}
+                    key={x.id}
+                    onClick={() => edit({ time: x.id })}
+                  >
+                    {x.id}
+                    {!x.free ? " · зает" : ""}
+                  </button>
+                ))}
+                {quote &&
+                  !quote.slots.length &&
+                  "Няма работни часове за този ден."}
+              </div>
+            </>
+          ) : step === 2 ? (
+            <div className="chips">
+              {[2, 3, 4, 5].map((duration) => (
+                <button
+                  key={duration}
+                  className={duration === data.duration ? "on" : ""}
+                  onClick={() => edit({ duration })}
+                >
+                  {duration} часа
+                </button>
+              ))}
+            </div>
+          ) : step === 3 ? (
+            list("package").map((p) => (
+              <button
+                className={
+                  "panel text-left " +
+                  (p.id === data.pack ? "border-2 border-green-800" : "")
+                }
+                onClick={() => edit({ pack: p.id })}
+                key={p.id}
+              >
+                <h3>{p.name}</h3>
+                {p.text}
+                <p>
+                  {money(p.price)} + {money(p.child)} на дете и {money(p.fee)}{" "}
+                  за час след втория
+                </p>
+              </button>
+            ))
+          ) : step < 6 ? (
+            input(step === 4 ? "kids" : "adults", steps[step], "number")
+          ) : step < 10 ? (
+            <Pick
+              items={
+                step < 8
+                  ? list("item").filter((r) => !!r.kids === (step === 6))
+                  : list("extra").filter(
+                      (x) => (x.type === "Украса") === (step === 8),
+                    )
+              }
+              cart={data.cart}
+              change={(cart) => edit({ cart })}
+            />
+          ) : step === 10 ? (
+            <>
+              {input("name", "Име на възрастен")}
+              {input("email", "Имейл", "email")}
+              {input("phone", "Телефон", "tel")}
+              {input("note", "Бележка (по избор)")}
+              {input("code", "Промокод (по избор)")}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!data.offer}
+                  onChange={(e) => edit({ offer: e.target.checked })}
+                />
+                Желая индивидуална оферта
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!data.reminder}
+                  onChange={(e) => edit({ reminder: e.target.checked })}
+                />
+                Искам напомняне по имейл
+              </label>
+            </>
+          ) : (
+            <>
+              <p>
+                {data.name} · {data.email} · {data.phone}
+              </p>
+              <p>{data.note}</p>
+              <p>
+                Заявката подлежи на потвърждение. Промени и отказ до{" "}
+                {quote?.notice} часа предварително.
+              </p>
+              <Link href="/legal/l3" target="_blank">
+                Условия за резервации ↗
+              </Link>
+            </>
+          )}
+          {notice}
+          {step > 1 && quote && !valid && (
+            <button className="notice" onClick={() => next(1)}>
+              Няма наличност за този избор. Смени часа
+            </button>
+          )}
+          <div className="flex flex-wrap gap-3 mt-6">
+            {step > 0 && (
+              <button className="chip" onClick={() => next(step - 1)}>
+                Назад
+              </button>
+            )}
+            <button
+              disabled={busy || !quote || (step > 0 && !valid)}
+              className="btn yellow"
+              onClick={() => {
+                if (
+                  step === 10 &&
+                  (!data.name || !data.email?.includes("@") || !data.phone)
+                )
+                  return message("Попълнете данните за контакт.");
+                if (step < 11) next(step + 1);
+                else
+                  run(async () => {
+                    const r = await api("book", {
+                      ...data,
+                      total: quote.total,
+                    });
+                    show(r);
+                    history.replaceState(null, "", "/track#" + r.secret);
+                  });
+              }}
+            >
+              {step === 11 ? "Изпрати заявка" : "Продължи"}
+            </button>
+          </div>
+        </div>
+        <div>
+          <div className="panel">
+            <h3>Вашият празник</h3>
+            <p>
+              {data.date} · {data.time} · {data.duration} ч.
+            </p>
+            {data.kids} деца · {data.adults} възрастни
+            {quote?.lines.map((l: Row, i: number) => (
+              <div className="line" key={i}>
+                {l.name} × {l.qty}
+                <b>{money(l.sum)}</b>
+              </div>
+            ))}
+            <h2>Общо {quote ? money(quote.total) : "…"}</h2>
+            <p>Масите са в общата зала за родители и празненства.</p>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+export function Food({ rows }: { rows: Rows }) {
+  const [cat, pick] = useState(""),
+    [table, set] = useState<any>(),
+    [cart, change] = useState<Record<string, number>>({});
+  const { run, busy, notice, set: msg } = useTask();
+  useEffect(() => {
+    const token = location.hash.slice(1);
+    if (token)
+      api("table", { token })
+        .then((t) => set({ ...t, token, request: crypto.randomUUID() }))
+        .catch((e) => msg(e.message));
+  }, [msg]);
+  const items = rows.filter((x) => x.kind === "item"),
+    total = +items
+      .reduce((sum, x) => sum + (cart[x.id] || 0) * x.price, 0)
+      .toFixed(2);
+  return (
+    <>
+      <h1>Меню {table && "· " + table.name}</h1>
+      <div className="chips">
+        {[
+          { id: "", name: "Всички" },
+          ...rows.filter((x) => x.kind === "category"),
+        ].map((r) => (
+          <button
+            className={cat === r.id ? "on" : ""}
+            key={r.id}
+            onClick={() => pick(r.id)}
+          >
+            {r.name}
+          </button>
+        ))}
+      </div>
+      {notice}
+      <div className="cards">
+        {items
+          .filter((x) => !cat || x.category === cat)
+          .map((x) => (
+            <div className="panel" key={x.id}>
+              {x.image && (
+                <img
+                  className="w-full aspect-[5/3] object-cover"
+                  loading="lazy"
+                  src={x.image}
+                  alt={x.name}
+                />
+              )}
+              <h3>{x.name}</h3>
+              <p>
+                {x.text} · {x.size}
+              </p>
+              <small>Алергени · {x.allergy}</small>
+              {x.sold ? (
+                "Изчерпан"
+              ) : table ? (
+                <Pick
+                  items={[x]}
+                  cart={cart}
+                  change={(c) => change(c as Record<string, number>)}
+                />
+              ) : (
+                <strong>{money(x.price)}</strong>
+              )}
+            </div>
+          ))}
+      </div>
+      {table && (
+        <div className="panel sticky bottom-1">
+          {Object.entries(cart)
+            .filter(([, n]) => n)
+            .map(([id, n]) => (
+              <span key={id}>
+                {items.find((x) => x.id === id)?.name} × {n} ·{" "}
+              </span>
+            ))}
+          <label>
+            ПИН от сервитьора
+            <input
+              inputMode="numeric"
+              maxLength={6}
+              onChange={(e) => set({ ...table, pin: e.target.value })}
+            />
+          </label>
+          <button
+            className="btn"
+            disabled={!total || busy || !table.pin}
+            onClick={() =>
+              confirm("Изпращане на поръчката?") &&
+              run(async () => {
+                const r = await api("order", {
+                  ...table,
+                  cart: Object.fromEntries(
+                    Object.entries(cart).filter(([, n]) => n),
+                  ),
+                  total,
+                });
+                change({});
+                set({ ...table, request: crypto.randomUUID() });
+                return r;
+              })
+            }
+          >
+            Поръчай · {money(total)}
+          </button>
+          {notice}
+        </div>
+      )}
+    </>
+  );
+}
+export function Events({ rows, compact }: { rows: Rows; compact?: boolean }) {
+  const [month, set] = useState(""),
+    { run, busy, notice } = useTask();
+  const events = rows
+    .filter(
+      (x) => x.kind === "event" && x.date >= day() && x.date.startsWith(month),
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return (
+    <>
+      {!compact && (
+        <label>
+          Месец
+          <input
+            type="month"
+            value={month}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+      )}
+      {!events.length && <p>Няма обявени предстоящи събития за периода.</p>}
+      <div className="cards">
+        {events.map((x) => (
+          <div className="panel" key={x.id}>
+            {x.image && <img src={x.image} alt="" />}
+            <h3>{x.name}</h3>
+            <p>
+              {x.date} · {x.time} · {money(x.price)}
+            </p>
+            {x.text}
+            {compact ? (
+              <Link className="more" href="/events">
+                Записване →
+              </Link>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const email = new FormData(e.currentTarget).get("email");
+                  run(() => api("signup", { email, id: x.id }));
+                }}
+              >
+                <label>
+                  Имейл
+                  <input name="email" type="email" required />
+                </label>
+                <button disabled={busy} className="btn">
+                  Запиши ме
+                </button>
+                {notice}
+              </form>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+export function Profile() {
+  const router = useRouter();
+  const [p, set] = useState<any>(),
+    [reg, toggle] = useState(false),
+    { run, notice, busy, set: msg } = useTask();
+  useEffect(() => {
+    api("profile")
+      .then(set)
+      .catch((e) => msg(e.message));
+  }, [msg]);
+  if (!p) return notice || <p>Зареждане…</p>;
+  const u = p.current;
+  if (!u)
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = Object.fromEntries(new FormData(e.currentTarget));
+          run(async () => {
+            const r = await api(reg ? "register" : "login", data);
+            const profile = await api("profile");
+            if (profile.current?.role && location.search.includes("admin"))
+              router.push("/admin");
+            else set(profile);
+            toggle(false);
+            return r;
+          });
+        }}
+      >
+        <h2>{reg ? "Регистрация" : "Вход в профил"}</h2>
+        <label>
+          Имейл
+          <input type="email" required name="email" />
+        </label>
+        <label>
+          Парола · поне 10 знака
+          <input type="password" minLength={10} required name="password" />
+        </label>
+        <div className="chips">
+          <button disabled={busy}>{reg ? "Създай профил" : "Вход"}</button>
+          <button type="button" onClick={() => toggle(!reg)}>
+            {reg ? "Към вход" : "Регистрация"}
+          </button>
+        </div>
+        {notice}
+      </form>
+    );
+  return (
+    <>
+      <h1>Моят профил</h1>
+      {u.email} · {u.points || 0} точки<p>ID · {u.id}</p>
+      <div className="chips">
+        {u.role && (
+          <Link className="btn" href="/admin">
+            Управление
+          </Link>
+        )}
+        <button
+          onClick={() =>
+            run(async () => {
+              await api("logout");
+              location.reload();
+            })
+          }
+        >
+          Изход
+        </button>
+      </div>
+      <h2>Известия</h2>
+      {p.records
+        .filter((r: Row) => r.kind === "booking" && r.date >= day())
+        .map((r: Row) => (
+          <p key={r.id}>
+            {r.date} · Резервацията е със статус „{r.status}“.
+          </p>
+        ))}
+      {!p.records.some((r: Row) => r.kind === "booking" && r.date >= day()) && (
+        <p>Няма нови известия.</p>
+      )}
+      <h2>Празници, записвания и карти</h2>
+      {!p.records.length && <p>Все още няма свързани записи.</p>}
+      <div className="cards">
+        {p.records.map((r: Row) => (
+          <div className="panel" key={r.id}>
+            {r.kind === "booking" ? (
+              <a href={"/track#" + r.secret}>
+                {r.date >= day() ? "Предстояща" : "Минала"} · {r.date} ·{" "}
+                {r.status} →
+              </a>
+            ) : r.kind === "card" ? (
+              <>
+                <h3>{r.type}</h3>До {r.date} · Баланс {r.balance}
+                <QR value={r.id} />
+                {r.id}
+              </>
+            ) : (
+              r.name + " · " + r.date
+            )}
+          </div>
+        ))}
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = Object.fromEntries(new FormData(e.currentTarget));
+          if (!data.deletion || confirm("Заявка за изтриване?"))
+            run(async () => {
+              await api("account", data);
+              set(await api("profile"));
+              return { message: "Запазено." };
+            });
+        }}
+      >
+        <h3>Настройки</h3>
+        <label>
+          Име
+          <input name="name" required defaultValue={u.name} />
+        </label>
+        <label>
+          <input type="checkbox" name="deletion" defaultChecked={u.deletion} />
+          Заявявам изтриване на профила
+        </label>
+        <button className="btn">Запази</button>
+        {notice}
+      </form>
+    </>
+  );
+}
