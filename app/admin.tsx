@@ -733,6 +733,11 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
     </div>
   );
 }
+const bookingSections = new Set(
+  "home booking calendar site zone rate gallery holiday faq legal event signup promo item category user staff settings audit".split(
+    " ",
+  ),
+);
 type Snapshot = { records: Rows; access: string[]; current: Row };
 export default function Admin({ rows: pub }: { rows: Rows }) {
   const [data, set] = useState<Snapshot>(),
@@ -799,9 +804,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
     ["active", "visit", "table"].includes(page) ||
     record?.kind === "visit" ||
     record?.kind === "table" ||
-    (page === "home" &&
-      data?.access.includes("active") &&
-      !data.access.includes("stats"));
+    (page === "home" && !data?.access.includes("booking"));
   useEffect(() => {
     tick(Date.now());
     if (!liveClock) return;
@@ -824,8 +827,11 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
         )}
       </div>
     );
+  // Keep the dedicated staff workspaces separate from the booking desk.
+  const bookingDesk = data.access.includes("booking");
   const rows = data.records,
-    can = (k: string) => data.access.includes(k),
+    can = (k: string) =>
+      data.access.includes(k) && (!bookingDesk || bookingSections.has(k)),
     list = (k: string) => rows.filter((r) => r.kind === k);
   const current = can(page) ? page : "home";
   function close() {
@@ -939,7 +945,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
           <div>
             <div>
               <h1>{labels[current]}</h1>
-              {current === "home" && (
+              {current === "home" && !can("booking") && (
                 <span
                   className="d-live"
                   title="Опресняване на всеки 12 секунди"

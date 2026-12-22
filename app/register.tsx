@@ -359,7 +359,7 @@ export function Register({
                 : true,
   );
   const statusList: Record<string, string[]> = {
-    booking: ["Нова", "Потвърдена", "Приключена", "Отказана"],
+    booking: ["Предстоящи", "Нова", "Потвърдена", "Приключена", "Отказана"],
     visit: ["Активно", "Изтекло", "Приключено"],
     stock: ["За доставка", "Провери срока"],
     order: stages,
@@ -381,9 +381,15 @@ export function Register({
           ? list("zone")
           : d.pub.filter((r) => r.kind === "zone")
         : [];
+  const matchesStatus = (r: Row, value: string) =>
+    value === "Предстоящи"
+      ? isLive(r) && r.date >= day()
+      : stateOf(r, d.time) === value;
   const filtered = all.filter(
     (r) =>
-      (!status || [stateOf(r, d.time), r.zone, r.category].includes(status)) &&
+      (!status ||
+        matchesStatus(r, status) ||
+        [r.zone, r.category].includes(status)) &&
       matches(r, q),
   );
   const stamp = (r: Row) => r.start || r.date || r.created || "";
@@ -457,7 +463,7 @@ export function Register({
               <option value="">Всички</option>
               {options.map((x) => (
                 <option key={x} value={x}>
-                  {x} ({all.filter((r) => stateOf(r, d.time) === x).length})
+                  {x} ({all.filter((r) => matchesStatus(r, x)).length})
                 </option>
               ))}
               {select.map((x) => (

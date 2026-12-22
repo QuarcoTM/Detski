@@ -4,7 +4,7 @@ import { dispatch } from "../lib/service.ts";
 import { transact } from "../lib/db.ts";
 import { catalog } from "../lib/catalog.ts";
 import { seed } from "../lib/seed.ts";
-import { rights, roles, labels, tomorrow } from "../lib/model.ts";
+import { rights, roles, labels, tomorrow, day } from "../lib/model.ts";
 import { randomUUID, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 assert.ok(
@@ -143,12 +143,37 @@ try {
       .waitFor();
     await fit();
   };
+  const visible = (role) =>
+    rights(role).filter(
+      (k) =>
+        !rights(role).includes("booking") ||
+        !"kitchen order visit active card voucher birthday stock movement recipe supplier stats income expense shift table"
+          .split(" ")
+          .includes(k),
+    );
+  await assert.rejects(dispatch({ action: "slots", date: day() }), /телефон/);
+  await assert.rejects(
+    dispatch({ action: "book", date: day(), byPhone: true }),
+    /право/,
+  );
+  await dispatch(
+    {
+      action: "slots",
+      date: day(),
+      byPhone: true,
+      kids: 4,
+      adults: 2,
+      time: "11:00",
+      duration: 2,
+    },
+    "s2",
+  );
   for (const width of [1440, 320]) {
     await p.setViewportSize({ width, height: 830 });
     await p.goto(origin + "admin/");
     await p.locator(".d-work").waitFor();
-    assert.deepEqual(await modules(), rights(roles[0]).sort());
-    for (const k of rights(roles[0])) {
+    assert.deepEqual(await modules(), visible(roles[0]).sort());
+    for (const k of visible(roles[0])) {
       await go(k);
       if (width === 320 && (await p.locator(".d-actions button").count())) {
         await p.locator(".d-actions button").first().click();
@@ -157,18 +182,32 @@ try {
         await close();
       }
     }
-    console.log(width, "px", rights(roles[0]).length, "modules");
+    console.log(width, "px", visible(roles[0]).length, "modules");
   }
   await p.setViewportSize({ width: 390, height: 810 });
   await go("home");
-  await button("Ново посещение").click();
-  await dialog.locator("[name=name]").fill("Група 9");
-  await dialog.locator("[name=zone]").selectOption("z2");
-  assert.equal(await dialog.locator("[name=rate]").inputValue(), "r2");
-  await dialog.locator("[name=count]").fill("2");
-  await button("Запази").click();
-  await dialog.waitFor({ state: "hidden" });
-  assert.equal((await records()).find((r) => r.kind === "visit").count, 2);
+  assert.doesNotMatch(
+    await p.locator(".desk").innerText(),
+    /Приеми дете|Кухня|Поръчки|посещение/i,
+  );
+  await p.locator(".easy-start button").first().click();
+  await dialog.waitFor();
+  await fit();
+  await close();
+  await dispatch(
+    {
+      action: "save",
+      kind: "visit",
+      data: {
+        name: "Група 9",
+        zone: "z2",
+        rate: "r2",
+        count: 2,
+        start: (await import("../lib/model.ts")).now(),
+      },
+    },
+    "s2",
+  );
   await button("Глобално търсене").click();
   await dialog.locator("input").fill("DK-0001");
   await dialog.getByText("DK-0001", { exact: false }).click();
@@ -198,7 +237,7 @@ try {
     session = i;
     await p.goto(origin + "admin/?session=" + i + "#stats");
     await p.locator(".d-work").waitFor();
-    assert.deepEqual(await modules(), rights(role).sort());
+    assert.deepEqual(await modules(), visible(role).sort());
     if (i >= 2) assert.equal(await p.locator(".d-finance").count(), 0);
     await fit();
     if (i === 3) {
@@ -216,11 +255,9 @@ try {
   }
   session = 2;
   await p.goto(origin + "admin/#active");
-  await p.getByText("Група 9").click();
-  await dialog.getByRole("button", { name: /Приключи/ }).click();
-  await dialog.waitFor({ state: "hidden" });
-  assert.ok((await records()).find((r) => r.kind === "visit").end);
-  console.log("visit checkout ok");
+  await p.locator(".easy-start").waitFor();
+  assert.equal(await p.locator('[data-module="active"]').count(), 0);
+  console.log("booking-only desk ok");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

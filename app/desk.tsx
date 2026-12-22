@@ -51,12 +51,13 @@ import { sitePath, imagePath } from "../lib/site-path";
 
 const groups = [
   ["Всеки ден", "home", "active", "booking", "calendar", "order", "kitchen"],
-  ["Посещения и карти", "visit", "card", "voucher", "user"],
-  ["Празници и събития", "birthday", "event", "signup", "promo"],
-  ["Маси и меню", "table", "item", "category"],
+  ["Посещения и карти", "visit", "card", "voucher"],
+  ["Събития и промоции", "birthday", "event", "signup", "promo"],
+  ["Храни и напитки", "item", "category"],
+  ["Маси", "table"],
   ["Склад и доставки", "stock", "movement", "recipe", "supplier"],
   ["Пари и отчети", "stats", "income", "expense"],
-  ["Служители", "staff", "shift"],
+  ["Профили", "user", "staff", "shift"],
   [
     "Промени по сайта",
     "site",
@@ -619,7 +620,9 @@ export function Actions({ desk: d }: { desk: Desk }) {
     <div className="d-actions">
       <button className="d-button" onClick={() => add(page)}>
         <Plus size={19} />
-        {addLabels[page] || addLabels[k]}
+        {k === "booking"
+          ? "Запиши по телефона"
+          : addLabels[page] || addLabels[k]}
       </button>
     </div>
   );
