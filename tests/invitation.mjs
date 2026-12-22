@@ -25,7 +25,23 @@ const browser = process.env.WEBKIT
 try {
   const p = await browser.newPage();
   const errors = [];
+  let submissions = 0;
   const origin = "https://quarcotm.github.io/Detski/";
+  if (!process.env.WEBKIT)
+    await p.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: new URL(origin).origin,
+    });
+  else
+    await p.addInitScript(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text) => {
+            window.copiedText = text;
+          },
+          readText: async () => window.copiedText,
+        },
+      }),
+    );
   p.on("pageerror", (e) => errors.push(e.message));
   await p.route("**/*", async (r) => {
     if (r.request().url().startsWith("blob:")) return r.continue();
@@ -38,7 +54,12 @@ try {
       try {
         const data =
           r.request().method() === "POST" ? r.request().postDataJSON() : null;
-        if (data && ["month", "slots"].includes(data.action) && data.invitation)
+        if (data?.action === "book") submissions++;
+        if (
+          data &&
+          ["month", "slots"].includes(data.action) &&
+          (data.invitation || data.email || data.phone || data.name)
+        )
           errors.push("Leaked invitation");
         const json = data ? await dispatch(data) : catalog(seed);
         return await r.fulfill({ json, headers });
@@ -85,15 +106,96 @@ try {
     const advance = () => p.getByRole("button", { name: "Продължи" }).click();
     await advance();
     await p.getByLabel("Искам дигитална покана").check();
+    await advance();
+    assert.equal(
+      await p
+        .locator(".booking-path [aria-current]")
+        .innerText()
+        .then((x) => x.includes("Гости")),
+      true,
+    );
+    assert.equal(
+      await p.locator(".invite-fields [aria-invalid=true]").count(),
+      2,
+    );
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      "invite-name",
+    );
     await p.getByLabel("Малко име или прякор").fill("Дара");
     await p.getByLabel("Колко години").fill("7");
     await fit();
     await shot("invite" + width);
     await advance();
     await advance();
-    await p.getByLabel("Име на възрастен").fill("Browser Test");
+    const sent = submissions;
+    assert.deepEqual(
+      await p
+        .locator(".booking-layout input:required")
+        .evaluateAll((els) => els.map((el) => el.id)),
+      ["contact-name", "contact-email", "contact-phone"],
+    );
+    assert.ok(
+      await p
+        .locator("label[for=contact-email]")
+        .evaluate((el) =>
+          getComputedStyle(el, "::before").content.includes("*"),
+        ),
+    );
+    assert.equal(
+      await p
+        .locator("label[for=contact-note]")
+        .evaluate((el) =>
+          getComputedStyle(el, "::before").content.includes("*"),
+        ),
+      false,
+    );
+    await p.getByLabel("Име на възрастен").fill("Родител");
+    await p.getByLabel("Имейл", { exact: true }).fill("гост@абв.бг");
+    await p.getByLabel("Телефон").fill("089123456789");
+    await advance();
+    assert.equal(
+      await p.locator(".booking-layout [aria-invalid=true]").count(),
+      2,
+    );
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      "contact-email",
+    );
+    assert.match(
+      await p.locator("#contact-email-error").textContent(),
+      /латиница/,
+    );
+    assert.match(
+      await p.locator("#contact-phone-error").textContent(),
+      /10 цифри/,
+    );
+    await fit();
+    await shot("validation" + width);
+    assert.equal(await p.getByText("Изпрати заявка").count(), 0);
+    assert.equal(submissions, sent);
+    await p.getByLabel("Имейл", { exact: true }).fill("test@");
+    assert.match(
+      await p.locator("#contact-email-error").textContent(),
+      /пълен имейл/,
+    );
     await p.getByLabel("Имейл", { exact: true }).fill("test@example.test");
-    await p.getByLabel("Телефон").fill("+359000000000");
+    assert.equal(await p.locator("#contact-email-error").count(), 0);
+    await advance();
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      "contact-phone",
+    );
+    assert.equal(
+      await p.getByLabel("Име на възрастен").inputValue(),
+      "Родител",
+    );
+    await p.getByLabel("Телефон").fill("+359881234567");
+    assert.equal(
+      await p.locator(".booking-layout [aria-invalid=true]").count(),
+      0,
+    );
+    assert.equal(submissions, sent);
     await advance();
     await p.getByText("Изпрати заявка").click();
     await p.getByText("Резервация · Нова").waitFor();
@@ -102,6 +204,29 @@ try {
     const secret = new URL(p.url()).hash.slice(1);
     assert.ok(secret);
     const record = await dispatch({ action: "track", secret });
+    const short = record.personalCode;
+    const visibleCode = p.locator(".personal-code");
+    await visibleCode.waitFor();
+    assert.match(await visibleCode.innerText(), /^\d{3} \d{3}$/);
+    assert.equal((await visibleCode.innerText()).replace(" ", ""), short);
+    await shot("copy" + width);
+    await p.getByRole("button", { name: "Копирай кода" }).click();
+    await p.getByText("Кодът е копиран.").waitFor();
+    assert.equal(await p.evaluate(() => navigator.clipboard.readText()), short);
+    await p.getByRole("button", { name: "Копирай линка" }).click();
+    await p.getByText("Линкът е копиран.").waitFor();
+    assert.equal(
+      await p.evaluate(() => navigator.clipboard.readText()),
+      origin + "track/#" + secret,
+    );
+    await p.goto(origin + "track/");
+    await p
+      .locator("#personal-code")
+      .fill(short.slice(0, 3) + " " + short.slice(3));
+    await p.locator("#lookup-phone").fill("088 123 4567");
+    await p.getByRole("button", { name: "Провери" }).click();
+    await visibleCode.waitFor();
+    assert.equal(new URL(p.url()).hash, "#" + secret);
     await dispatch(
       {
         action: "manage",
@@ -134,7 +259,7 @@ try {
     );
     console.log(
       width,
-      "404, opening, recovery form, calendar, booking, confirmation, PNG, cancellation OK",
+      "404, opening, recovery form, calendar, field validation, booking, copy code/link, phone lookup, confirmation, PNG, cancellation OK",
     );
   }
   assert.deepEqual(errors, []);

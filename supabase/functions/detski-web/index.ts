@@ -112,7 +112,8 @@ Deno.serve(async (req) => {
       : ["book", "signup", "order"].includes(a.action)
         ? "write"
         : "read";
-    await limit(ip + cat, auth ? 10 : cat === "write" ? 12 : 240);
+    if (a.action === "lookup") await limit(ip + "booking-lookup", 10);
+    else await limit(ip + cat, auth ? 10 : cat === "write" ? 12 : 240);
     if (a.action === "catalog") return json(await list());
     if (auth) {
       let session;

@@ -1,4 +1,10 @@
 import {
+  contactErrors,
+  invitationErrors,
+  phoneKey,
+  phoneIssue,
+} from "./booking-fields";
+import {
   DEFAULT_MIN_KIDS,
   SEATS_PER_TABLE,
   bookableSeats,
@@ -50,6 +56,34 @@ const auth = () =>
 const id = () => randomUUID(),
   token = () => randomBytes(24).toString("hex"),
   hash = (s: string) => createHash("sha256").update(s).digest("hex");
+// A short reference for manual lookup only. The unguessable link token
+// remains the sole credential for booking edits, cancellation and refresh.
+function personalCode(secret: string) {
+  const part = hash("detski-lookup:" + secret).slice(0, 12);
+  return String(100000 + (Number.parseInt(part, 16) % 900000));
+}
+function privateBooking(row: Row) {
+  return { ...row, personalCode: personalCode(row.secret) };
+}
+function bookingSecret(rows: Rows, phone: string, existing?: Row) {
+  const used = new Set(
+    rows
+      .filter(
+        (r) => r.id !== existing?.id && phoneKey(r.phone) === phoneKey(phone),
+      )
+      .map((r) => personalCode(r.secret)),
+  );
+  if (existing) {
+    check(
+      !used.has(personalCode(existing.secret)),
+      "За промяна на този телефон се свържете с екипа.",
+    );
+    return existing.secret;
+  }
+  let secret = token();
+  while (used.has(personalCode(secret))) secret = token();
+  return secret;
+}
 export class Problem extends Error {}
 function check(ok: unknown, msg = "Проверете въведените данни."): asserts ok {
   if (!ok) throw new Problem(msg);
@@ -94,8 +128,11 @@ export async function identity() {
       ])
     : undefined;
 }
-export async function limit(key: string, max: number) {
-  const bucket = Math.floor(Date.now() / 60000);
+export async function limit(key: string, max: number, minutes = 1) {
+  const minute = Math.floor(Date.now() / 60000);
+  // The legacy HTTPS gateway has its own one-minute cleanup policy.
+  const windowSize = viaGateway() ? 1 : minutes;
+  const bucket = Math.floor(minute / windowSize) * windowSize + windowSize - 1;
   const n = viaGateway()
     ? (await gateway({ op: "limit", key: hash(key + bucket), bucket })).n
     : await transact(
@@ -108,14 +145,19 @@ export async function limit(key: string, max: number) {
           if (Math.random() < 0.03)
             await q(
               "delete from center.journal where kind='limit' and (data->>'bucket')::int<$1",
-              [bucket - 2],
+              [minute - 2],
             );
           return r.data.n;
         },
         false,
         [],
       );
-  check(n <= max, "Твърде много заявки. Опитайте след минута.");
+  check(
+    n <= max,
+    windowSize > 1
+      ? "Твърде много опити. Използвайте личния линк или опитайте след 15 минути."
+      : "Твърде много заявки. Опитайте след минута.",
+  );
 }
 async function recovery(a: any) {
   check(
@@ -375,6 +417,20 @@ function free(active: Rows, b: Row, s: Row) {
 }
 export async function dispatch(a: any, sid = ""): Promise<any> {
   const action = str(a.action);
+  let lookupPhone = "",
+    lookupCode = "";
+  if (action === "lookup") {
+    const phone = typeof a.phone === "string" ? a.phone.trim() : "";
+    const issue = phoneIssue(phone);
+    if (issue) throw new Problem(issue);
+    lookupCode =
+      typeof a.personalCode === "string"
+        ? a.personalCode.replace(/\s/g, "")
+        : "";
+    check(/^\d{6}$/.test(lookupCode), "Въведете шестцифрения личен код.");
+    lookupPhone = phoneKey(phone);
+    await limit("booking-lookup:" + lookupPhone + ":", 5, 15);
+  }
   return transact(
     async ({ rows, save, remove }) => {
       const all = (k: string) => rows.filter((r) => r.kind === k);
@@ -556,9 +612,21 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         check(r, "Невалиден личен код.");
         return r;
       };
+      if (action === "lookup") {
+        const matches = all("booking").filter(
+          (r) =>
+            phoneKey(r.phone) === lookupPhone &&
+            personalCode(r.secret) === lookupCode,
+        );
+        check(
+          matches.length === 1,
+          "Кодът и телефонът не съвпадат. Проверете ги или използвайте личния линк.",
+        );
+        return privateBooking(matches[0]);
+      }
       if (action === "track")
         return {
-          ...tracked(),
+          ...privateBooking(tracked()),
           payable: false,
         };
       if (action === "cancel") {
@@ -574,7 +642,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         delete r.invitation;
         await save(r);
         await audit("booking", r.id);
-        return r;
+        return privateBooking(r);
       }
       if (action === "slots" || action === "book" || action === "month") {
         const d = date(a.date),
@@ -729,6 +797,11 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         const slot = slots.find((x) => x.id === a.time && x.free);
         check(slot, "Часът вече не е наличен.");
         check(total === a.total, "Цените са променени. Проверете сумата.");
+        const issues = contactErrors(a, phoneBooking);
+        const firstIssue =
+          Object.values(invitationErrors(a.invitation))[0] ||
+          Object.values(issues)[0];
+        if (firstIssue) throw new Problem(firstIssue);
         const dt = new Date(d + "T" + slot.id + "Z");
         dt.setUTCHours(dt.getUTCHours() - s.notice);
         const r: Row = {
@@ -739,7 +812,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           attempt: old?.attempt || 0,
           kind: "booking",
           id: old?.id || id(),
-          secret: old?.secret || token(),
+          secret: bookingSecret(all("booking"), a.phone, old),
           owner: phoneBooking ? undefined : old ? old.owner : current?.id,
           byPhone: phoneBooking || old?.byPhone === true,
           created: now(),
@@ -754,30 +827,14 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           code: a.code,
           total,
           status: "Нова",
-          name: str(a.name),
-          email: phoneBooking && !a.email ? "" : email(a.email),
-          phone: z
-            .string()
-            .regex(/^[+\d ()-]{7,22}$/)
-            .parse(a.phone),
+          name: a.name.trim(),
+          email: (a.email ?? "").trim().toLowerCase(),
+          phone: a.phone.trim(),
           offer: !!a.offer,
-          note: z
-            .string()
-            .max(500)
-            .parse(a.note || ""),
+          note: a.note ?? "",
           invitation: a.invitation
             ? z
-                .object({
-                  name: z
-                    .string()
-                    .trim()
-                    .min(1)
-                    .max(28)
-                    .regex(/^[\p{L}][\p{L}\p{M}’' -]*$/u),
-                  age: z
-                    .union([z.number(), z.string().regex(/^[1-9]\d?$/)])
-                    .pipe(z.coerce.number<string | number>().int().min(1).max(18)),
-                })
+                .object({ name: z.string().trim(), age: z.coerce.number() })
                 .strict()
                 .parse(a.invitation)
             : undefined,
@@ -789,7 +846,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         await save(r);
         await notify(r);
         await audit("booking", r.id);
-        return r;
+        return privateBooking(r);
       }
       if (action === "table" || action === "order") {
         const t = all("table").find(
@@ -1042,7 +1099,15 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
       await audit(k, r.id);
       return { id: r.id };
     },
-    !["admin", "profile", "track", "slots", "table", "month"].includes(action),
+    ![
+      "admin",
+      "profile",
+      "track",
+      "slots",
+      "table",
+      "month",
+      "lookup",
+    ].includes(action),
     action === "slots" || action === "month"
       ? [
           "settings",
@@ -1058,8 +1123,8 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         ]
       : action === "profile"
         ? ["user", "staff", "session", "card", "signup", "booking"]
-        : action === "track"
-          ? ["booking", "settings", "site"]
+        : action === "track" || action === "lookup"
+          ? ["booking"]
           : undefined,
   );
 }
@@ -1095,8 +1160,10 @@ export async function deliver() {
           " " +
           b.time +
           " · № " +
-          b.id +
-          "\n" +
+          b.id.slice(0, 8).toUpperCase() +
+          "\nЛичен код за проследяване · " +
+          personalCode(b.secret) +
+          "\nИзползвайте кода с телефона от резервацията или отворете личния линк.\n" +
           env.SITE_URL +
           "/track/#" +
           b.secret,

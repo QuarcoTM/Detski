@@ -78,7 +78,7 @@ try {
     await advance();
     await p.getByLabel("Име на възрастен").fill("Browser Test");
     await p.getByLabel("Имейл", { exact: true }).fill("test@example.test");
-    await p.getByLabel("Телефон").fill("+359000000000");
+    await p.getByLabel("Телефон").fill("+359881234567");
     await advance();
     await p.getByText("Изпрати заявка").click();
     await p.getByText("Резервация · Нова").waitFor({ timeout: 5000 });

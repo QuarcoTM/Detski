@@ -20,7 +20,8 @@ export async function POST(req: Request) {
       : ["order", "book", "signup"].includes(a.action)
         ? "write"
         : "read";
-    await limit(ip + cat, auth ? 10 : cat === "write" ? 12 : 240);
+    if (a.action === "lookup") await limit(ip + "booking-lookup", 10);
+    else await limit(ip + cat, auth ? 10 : cat === "write" ? 12 : 240);
     if (auth) return Response.json(await login(a));
     const result = await dispatch(a, (await cookies()).get("center")?.value);
     if (a.action === "logout") (await cookies()).delete("center");

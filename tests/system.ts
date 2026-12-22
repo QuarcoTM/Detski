@@ -68,7 +68,7 @@ test("same-day bookings are available only to authorised phone staff", async (t)
     adults: 4,
     time: "12:00",
     name: "Test",
-    phone: "123456789",
+    phone: "0881234567",
     total: 6,
     request: randomUUID(),
   };
@@ -120,7 +120,7 @@ test("reception can book four children by phone and charge for exactly four", as
     kids: 4,
     adults: 2,
     name: "Test",
-    phone: "123456789",
+    phone: "0881234567",
     request: randomUUID(),
     total: 8,
   };
@@ -146,7 +146,7 @@ test("online minimum, half-open intervals and available seats across the whole p
     adults: 1,
     duration: 2,
     name: "Test",
-    phone: "123456789",
+    phone: "0881234567",
     email: "guest@example.test",
     total: 10,
   };
@@ -222,7 +222,7 @@ test("concurrent bookings, DB trigger, edits and cancellation", async () => {
     kids: 5,
     adults: 4,
     name: "Test",
-    phone: "123456789",
+    phone: "0881234567",
     email: "guest@example.test",
     total: 10,
   };
@@ -436,7 +436,7 @@ test("private invitations, validation, calendar at capacity, changes, removal an
     kids: 5,
     adults: 1,
     name: "Guest",
-    phone: "123456789",
+    phone: "0881234567",
     email: "guest@example.test",
     total: 10,
     invitation: { name: "Лили", age: "7" },
@@ -533,4 +533,135 @@ test("configured party price, cents, tariff snapshots, sibling discount and reve
     await add("settings", settings);
     await add("rate", rate);
   }
+});
+
+test("birthday contact data is checked on the server before saving", async () => {
+  const b = {
+    action: "book",
+    date: "2099-10-12",
+    time: "11:00",
+    duration: 2,
+    kids: 5,
+    adults: 1,
+    total: 10,
+    name: "Мария Иванова",
+    email: "  Guest+party@example.test  ",
+    phone: "+359 88 123 4567",
+  };
+  const book = (input: object) =>
+    dispatch({ ...b, ...input, request: randomUUID() });
+  await assert.rejects(book({ email: "гост@абв.бг" }), /латиница/);
+  await assert.rejects(book({ email: "guest@" }), /пълен имейл/);
+  await assert.rejects(book({ email: "" }), /Въведете имейл/);
+  await assert.rejects(book({ phone: "089123456789" }), /10 цифри/);
+  await assert.rejects(book({ phone: "------  " }), /номер/);
+  await assert.rejects(book({ name: "   " }), /име на възрастен/);
+  await assert.rejects(book({ note: "a".repeat(501) }), /500 знака/);
+  assert.equal(
+    (await records()).filter(
+      (r: any) => r.kind === "booking" && r.date === b.date,
+    ).length,
+    0,
+  );
+  const accepted = await book({});
+  assert.equal(accepted.email, "guest+party@example.test");
+  await dispatch({ action: "cancel", secret: accepted.secret });
+});
+test("Bulgarian and international phone formats and reception email exception", async () => {
+  const { contactErrors } = await import("../lib/booking-fields");
+  for (const phone of [
+    "088 123 4567",
+    "+359 88 123 4567",
+    "00359 88 123 4567",
+    "(078) 12-34-56",
+    "02 123 4567",
+    "+49 151 12345678",
+  ]) {
+    const fields = { name: "Анна-Мария", phone };
+    assert.deepEqual(contactErrors(fields, true), {});
+    assert.ok(contactErrors({ ...fields, email: "име@abv.bg" }, true).email);
+    assert.ok(contactErrors(fields, false).email);
+  }
+  for (const phone of [
+    "088 22",
+    "0000000000",
+    "+359 088 123 4567",
+    "123+456789",
+    "089123456789",
+    "088123456",
+    "---",
+    "08912345аб",
+  ]) {
+    assert.ok(contactErrors({ phone }, true).phone, phone);
+  }
+});
+
+test("six-digit code plus matching phone, old links, attempts, edit and privacy", async () => {
+  const b = {
+    action: "book",
+    date: "2099-10-24",
+    time: "11:00",
+    duration: 2,
+    kids: 5,
+    adults: 1,
+    total: 10,
+    name: "Мария Иванова",
+    email: "guest@example.test",
+    phone: "+359 89 123 0000",
+    request: randomUUID(),
+  };
+  const first = await dispatch(b);
+  assert.match(first.personalCode, /^[1-9]\d{5}$/);
+  const second = await dispatch({
+    ...b,
+    request: randomUUID(),
+    phone: "0891230000",
+  });
+  assert.notEqual(first.personalCode, second.personalCode);
+  const saved = (await records()).find((r: any) => r.id === first.id);
+  assert.equal(saved.personalCode, undefined);
+  assert.equal(saved.secret, undefined);
+  const secret = first.secret;
+  const changed = await dispatch({
+    ...b,
+    time: "15:00",
+    secret,
+    request: randomUUID(),
+  });
+  assert.equal(changed.personalCode, first.personalCode);
+  const lookup = (data = {}) =>
+    dispatch({
+      action: "lookup",
+      phone: "0891230000",
+      personalCode: first.personalCode,
+      ...data,
+    });
+  await assert.rejects(lookup({ phone: "" }), /телефон/);
+  await assert.rejects(lookup({ personalCode: "123" }), /шестцифрения/);
+  await assert.rejects(lookup({ phone: "0891230099" }), /не съвпадат/);
+  await assert.rejects(
+    dispatch({ action: "cancel", secret: first.personalCode }),
+    /Невалиден/,
+  );
+  const pretty =
+    first.personalCode.slice(0, 3) + " " + first.personalCode.slice(3);
+  assert.equal((await lookup({ personalCode: pretty })).id, first.id);
+  assert.equal(
+    (
+      await lookup({
+        phone: "00359 89 123 0000",
+        personalCode: second.personalCode,
+      })
+    ).id,
+    second.id,
+  );
+  for (let i = 0; i < 3; i++)
+    await assert.rejects(lookup({ personalCode: "000000" }), /не съвпадат/);
+  await assert.rejects(lookup({ phone: b.phone }), /Твърде много/);
+  assert.equal(
+    (await dispatch({ action: "track", secret })).personalCode,
+    first.personalCode,
+  );
+  for (const entry of [first, second])
+    await dispatch({ action: "cancel", secret: entry.secret });
 });

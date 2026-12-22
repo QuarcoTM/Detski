@@ -2994,9 +2994,6 @@ article .call svg {
 .invite-fields input[type=checkbox] {width:22px;height:22px;accent-color:var(--ink);flex:none}
 .invite-fields p,.tracking-copy p {font-size:15px;margin:10px 0}
 .tracking-copy p {margin-top:0}
-.tracking-copy details {margin:16px 0 0;border:0;padding:0;background:none}
-.tracking-copy summary {font-size:15px}
-.tracking-copy code {display:block;overflow-wrap:anywhere;user-select:all;white-space:normal;margin-block:12px}
 .invitation-preview {display:grid;grid-template-columns:1fr minmax(180px,300px);gap:24px;align-items:center;background:#fff3d4}
 .invitation-preview img {width:100%;height:auto;border-radius:18px;box-shadow:0 8px 26px #23433b1a}
 .invitation-preview .btn,.tracking-copy .btn {padding:13px 18px;font-size:15px;max-width:100%;white-space:normal}
@@ -3025,3 +3022,55 @@ article .call svg {
 .lost div:last-of-type {display:flex;align-items:center;gap:20px;flex-wrap:wrap;justify-content:center}
 .lost .more {margin:0}
 .lost-valley {position:absolute;inset:auto 0 0;width:100%;min-height:76px;object-fit:cover;z-index:-1}
+
+:is(.booking-layout,.track-form) input[aria-invalid="true"] {
+  border-color: #b33e26;
+  background: #fff8f4;
+}
+:is(.booking-layout,.track-form) input[aria-invalid="true"]:focus {
+  outline: 2px solid #b33e26;
+  outline-offset: 2px;
+}
+:is(.booking-layout,.track-form) .field-issue {
+  margin: -5px 0 16px;
+  color: #962e20;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.tracking-copy .personal-code {
+  display:block;
+  width:fit-content;
+  margin-block:8px;
+  font:900 clamp(32px,6vw,43px)/1.2 "Nunito Variable", sans-serif;
+  letter-spacing:.075em;
+  font-variant-numeric:tabular-nums;
+  user-select:all;
+  white-space:nowrap;
+}
+.copy-options {display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.copy-options .chip {
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  background:white;font-size:15px;min-height:46px;color:var(--ink);
+}
+.tracking-copy [role=status] p {margin:10px 0 0;color:var(--ink);font-weight:780}
+.track-form {margin:auto}
+.track-form input[inputmode=numeric] {letter-spacing:.13em;font-weight:800;font-size:22px}
+.track-form .more {font-size:15px}
+@media (max-width:540px) {
+  .copy-options>* {width:100%;margin:0;justify-content:center}
+}
+label:has(> input:required)::before {
+  content:"*";
+  content:"*" / "";
+  color:#b0321d;
+  font-weight:900;
+  margin-right:.26em;
+}
+.required-star,.required-hint b {
+  color:#b0321d;
+  font-weight:900;
+  font-size:1rem;
+  vertical-align:top;
+}
+.required-hint {font-size:14px;line-height:1.55}

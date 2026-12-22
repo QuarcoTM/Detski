@@ -1,4 +1,11 @@
 "use client";
+import {
+  phoneIssue,
+  contactErrors,
+  invitationErrors,
+  type ContactField,
+  type InvitationField,
+} from "../lib/booking-fields";
 import { siteFetch, sitePath, imagePath, endpoint } from "../lib/site-path";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -242,6 +249,128 @@ export function PhoneBookings({
     </div>
   );
 }
+function RequiredHint() {
+  return (
+    <p className="required-hint">
+      <b aria-hidden="true">*</b> Задължително поле
+    </p>
+  );
+}
+
+function TrackForm({ show }: { show: (r: Row) => void }) {
+  const [legacy, setLegacy] = useState(false);
+  const [code, setCode] = useState("");
+  const [phone, setPhone] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const { run, busy, notice, set: message } = useTask();
+  const digits = code.replace(/\s/g, "");
+  const invalidCode = legacy
+    ? !/^[a-f0-9]{48}$/.test(digits)
+    : !/^\d{6}$/.test(digits);
+  const problem = legacy ? undefined : phoneIssue(phone.trim());
+  return (
+    <form
+      className="track-form"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        setSubmitted(true);
+        if (invalidCode || problem) {
+          e.currentTarget
+            .querySelector<HTMLInputElement>(
+              invalidCode ? "#personal-code" : "#lookup-phone",
+            )
+            ?.focus();
+          return;
+        }
+        run(async () => {
+          const record = legacy
+            ? await api("track", { secret: digits })
+            : await api("lookup", { personalCode: digits, phone });
+          history.replaceState(
+            history.state,
+            "",
+            sitePath("/track#" + record.secret),
+          );
+          show(record);
+        });
+      }}
+    >
+      <h2>Проследяване</h2>
+      <RequiredHint />
+      <label htmlFor="personal-code">
+        {legacy ? "Стар личен код" : "Личен код"}
+        <input
+          id="personal-code"
+          autoComplete="off"
+          inputMode={legacy ? "text" : "numeric"}
+          value={code}
+          placeholder={legacy ? "" : "000 000"}
+          required
+          aria-invalid={submitted && invalidCode}
+          aria-describedby={
+            submitted && invalidCode ? "lookup-code-error" : undefined
+          }
+          onChange={(e) => {
+            setCode(e.target.value);
+            message("");
+          }}
+        />
+      </label>
+      {submitted && invalidCode && (
+        <p id="lookup-code-error" className="field-issue" role="alert">
+          {legacy
+            ? "Поставете целия стар код."
+            : "Въведете шестцифрения личен код."}
+        </p>
+      )}
+      {!legacy && (
+        <>
+          <label htmlFor="lookup-phone">
+            Телефон от резервацията
+            <input
+              id="lookup-phone"
+              required
+              autoComplete="tel"
+              type="tel"
+              value={phone}
+              aria-invalid={submitted && !!problem}
+              aria-describedby={
+                submitted && problem ? "lookup-phone-error" : undefined
+              }
+              onChange={(e) => {
+                setPhone(e.target.value);
+                message("");
+              }}
+            />
+          </label>
+          {submitted && problem && (
+            <p className="field-issue" id="lookup-phone-error" role="alert">
+              {problem}
+            </p>
+          )}
+        </>
+      )}
+      {notice}
+      <button className="btn" disabled={busy}>
+        Провери
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        className="more"
+        onClick={() => {
+          setLegacy(!legacy);
+          setSubmitted(false);
+          setCode("");
+          message("");
+        }}
+      >
+        {legacy ? "Към шестцифрения код" : "Имам стар дълъг код"}
+      </button>
+    </form>
+  );
+}
 export function Birthday({
   rows,
   track,
@@ -434,10 +563,26 @@ export function Birthday({
   }, [monthQuery, step, record, search]);
   const dates = calendar?.key === monthQuery ? calendar.dates : undefined;
   const invite = data.invitation;
-  const inviteError =
-    invite &&
-    (!/^[\p{L}][\p{L}\p{M}’' -]*$/u.test(invite.name.trim()) ||
-      !/^([1-9]|1[0-8])$/.test(String(invite.age)));
+  const [touched, markTouched] = useState<Record<string, boolean>>({});
+  const touch = (id: string) =>
+    markTouched((previous) => ({ ...previous, [id]: true }));
+  const contacts = contactErrors(data, byPhone);
+  const invitation = invitationErrors(invite);
+  function blockInvalid(
+    prefix: string,
+    issues: Partial<Record<string, string>>,
+  ) {
+    const keys = Object.keys(issues);
+    if (!keys.length) return false;
+    markTouched((previous) => ({
+      ...previous,
+      ...Object.fromEntries(keys.map((key) => [prefix + key, true])),
+    }));
+    const field = document.getElementById(prefix + keys[0]);
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+    return true;
+  }
   const trackedSecret = record?.secret;
   const trackedStatus = record?.status;
   useEffect(() => {
@@ -485,18 +630,19 @@ export function Birthday({
     return (
       <div className="panel receipt" tabIndex={-1}>
         <div className="visit-kicker">
-          <CakeSlice /> № {record.id}
+          <CakeSlice /> № {record.id.slice(0, 8).toUpperCase()}
         </div>
         <h2>Резервация · {record.status}</h2>
         <p>
           {record.status === "Нова"
-            ? "Получихме заявката ви. Очаквайте потвърждение от екипа. Запазете личния линк, за да проверявате статуса."
+            ? "Получихме заявката ви. Очаквайте потвърждение от екипа. Запазете личния си код за проследяване."
             : record.status === "Потвърдена"
               ? "Очакваме ви за празника!"
               : record.status === "Отказана"
                 ? "Резервацията е отменена."
                 : "Благодарим за посещението!"}
         </p>
+        <PrivateLink secret={record.secret} code={record.personalCode} />
         {record.status === "Нова" && record.invitation && (
           <p>Поканата ще се появи тук след потвърждение.</p>
         )}
@@ -515,7 +661,6 @@ export function Birthday({
         {record.invitation && record.status === "Потвърдена" && (
           <BirthdayInvitation record={record} site={site} />
         )}
-        {active && <PrivateLink secret={record.secret} />}
         {editable ? (
           <p>Промени до {record.deadline.replace("T", " ")}</p>
         ) : (
@@ -564,27 +709,15 @@ export function Birthday({
   }
   if (search)
     return (
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(async () =>
-            show(
-              await api(
-                "track",
-                Object.fromEntries(new FormData(e.currentTarget)),
-              ),
-            ),
-          );
-        }}
-      >
-        <h2>Проследяване</h2>
-        <label>
-          Личен код
-          <input required name="secret" />
-        </label>
-        <button className="btn">Провери</button>
+      <>
         {notice}
-      </form>
+        <TrackForm
+          show={(r) => {
+            message("");
+            show(r);
+          }}
+        />
+      </>
     );
   // Keep the capacity label in place while repricing changes to the group.
   const slot = response?.slots?.find((x: Row) => x.id === data.time);
@@ -600,19 +733,55 @@ export function Birthday({
     0,
   );
   const menuMissing = menuRequired && menuCount < Number(data.kids);
-  const input = (k: string, label: string, type = "text") => (
-    <label>
-      {label}
-      <input
-        type={type}
-        min={type === "number" ? (k === "kids" ? minimum : 1) : undefined}
-        max={type === "number" ? 200 : undefined}
-        inputMode={type === "number" ? "numeric" : undefined}
-        value={data[k] ?? ""}
-        onChange={(e) => edit({ [k]: e.target.value })}
-      />
-    </label>
-  );
+  const input = (
+    k: ContactField | "code" | "kids" | "adults",
+    label: string,
+    type = "text",
+  ) => {
+    const id = "contact-" + k;
+    const issue = touched[id] ? contacts[k as ContactField] : undefined;
+    return (
+      <>
+        <label htmlFor={id}>
+          {label}
+          <input
+            id={id}
+            type={type}
+            required={
+              k === "kids" ||
+              k === "adults" ||
+              k === "name" ||
+              k === "phone" ||
+              (k === "email" && !byPhone)
+            }
+            autoComplete={
+              k === "phone"
+                ? "tel"
+                : k === "name" || k === "email"
+                  ? k
+                  : undefined
+            }
+            autoCapitalize={k === "email" ? "none" : undefined}
+            min={type === "number" ? (k === "kids" ? minimum : 1) : undefined}
+            max={type === "number" ? 200 : undefined}
+            inputMode={type === "number" ? "numeric" : undefined}
+            value={data[k] ?? ""}
+            aria-invalid={!!issue}
+            aria-describedby={issue ? id + "-error" : undefined}
+            onBlur={(e) => {
+              if (e.relatedTarget instanceof HTMLInputElement) touch(id);
+            }}
+            onChange={(e) => edit({ [k]: e.target.value })}
+          />
+        </label>
+        {issue && (
+          <p role="alert" id={id + "-error"} className="field-issue">
+            {issue}
+          </p>
+        )}
+      </>
+    );
+  };
   return (
     <>
       <div className="line">
@@ -661,7 +830,14 @@ export function Birthday({
           </small>
           <h2 tabIndex={-1} ref={heading} className="party-step">
             {steps[step]}
+            {(step === 0 || (step === 3 && menuRequired)) && (
+              <span className="required-star" aria-hidden="true">
+                {" "}
+                *
+              </span>
+            )}
           </h2>
+          {(step === 2 || step === 4) && <RequiredHint />}
           {step === 0 ? (
             <>
               {!byPhone && (
@@ -707,7 +883,10 @@ export function Birthday({
                 <span>Смени датата</span>
               </button>
               <div className="time-label" id="duration-label">
-                Продължителност
+                Продължителност{" "}
+                <b className="required-star" aria-hidden="true">
+                  *
+                </b>
               </div>
               <div
                 className="durations"
@@ -727,7 +906,12 @@ export function Birthday({
                 ))}
               </div>
               <div className="time-label" id="start-label">
-                Начален час
+                <b>
+                  Начален час{" "}
+                  <b className="required-star" aria-hidden="true">
+                    *
+                  </b>
+                </b>
                 {quote?.slots.some((x: Row) => !x.free) && (
                   <span>Недостъпни</span>
                 )}
@@ -836,7 +1020,20 @@ export function Birthday({
               {!byPhone && (
                 <InvitationFields
                   value={invite}
-                  change={(invitation) => edit({ invitation })}
+                  touch={(key: InvitationField) => touch("invite-" + key)}
+                  issues={{
+                    name: touched["invite-name"] ? invitation.name : undefined,
+                    age: touched["invite-age"] ? invitation.age : undefined,
+                  }}
+                  change={(invitation) => {
+                    if (!invitation)
+                      markTouched((prev) => ({
+                        ...prev,
+                        "invite-name": false,
+                        "invite-age": false,
+                      }));
+                    edit({ invitation });
+                  }}
                 />
               )}
               {guestError && !smallParty && (
@@ -945,17 +1142,14 @@ export function Birthday({
               }
               className="btn yellow"
               onClick={() => {
-                if (step === 2 && inviteError)
-                  return message(
-                    "Въведете малко име с букви и възраст от 1 до 18 години.",
-                  );
-                if (
-                  step === 4 &&
-                  (!data.name ||
-                    ((!byPhone || data.email) && !data.email?.includes("@")) ||
-                    !data.phone)
-                )
-                  return message("Попълнете данните за контакт.");
+                if (step === 2 && blockInvalid("invite-", invitation)) return;
+                if (step === 4 && blockInvalid("contact-", contacts)) return;
+                if (step === 4)
+                  edit({
+                    name: data.name.trim(),
+                    email: (data.email || "").trim(),
+                    phone: data.phone.trim(),
+                  });
                 if (data.date < (byPhone ? day() : tomorrow())) {
                   setToday(day());
                   return;
@@ -1166,6 +1360,7 @@ export function Food({ rows }: { rows: Rows }) {
           <label>
             ПИН от сервитьора
             <input
+              required
               inputMode="numeric"
               maxLength={6}
               onChange={(e) => set({ ...table, pin: e.target.value })}

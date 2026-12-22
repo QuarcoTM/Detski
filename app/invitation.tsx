@@ -1,13 +1,26 @@
 import { useEffect, useState } from "react";
-import { Copy, Download, Share2, Gift, Check } from "lucide-react";
+import {
+  Copy,
+  Download,
+  Share2,
+  Gift,
+  Check,
+  Link as LinkIcon,
+} from "lucide-react";
 import { Row } from "../lib/model";
 import { timeLabel } from "../lib/parties";
 import { imagePath, sitePath } from "../lib/site-path";
 
+import type { InvitationField } from "../lib/booking-fields";
+
 export function InvitationFields({
+  issues,
+  touch,
   value,
   change,
 }: {
+  issues: Partial<Record<InvitationField, string>>;
+  touch: (key: InvitationField) => void;
   value?: { name: string; age: string };
   change: (next?: { name: string; age: string }) => void;
 }) {
@@ -36,10 +49,21 @@ export function InvitationFields({
               required
               maxLength={28}
               autoComplete="off"
+              id="invite-name"
+              aria-invalid={!!issues.name}
+              aria-describedby={issues.name ? "invite-name-error" : undefined}
+              onBlur={(e) => {
+                if (e.relatedTarget instanceof HTMLInputElement) touch("name");
+              }}
               value={value.name}
               onChange={(e) => change({ ...value, name: e.target.value })}
             />
           </label>
+          {issues.name && (
+            <p className="field-issue" role="alert" id="invite-name-error">
+              {issues.name}
+            </p>
+          )}
           <label>
             Колко години ще навърши детето?
             <input
@@ -48,10 +72,21 @@ export function InvitationFields({
               inputMode="numeric"
               min={1}
               max={18}
+              id="invite-age"
+              aria-invalid={!!issues.age}
+              aria-describedby={issues.age ? "invite-age-error" : undefined}
+              onBlur={(e) => {
+                if (e.relatedTarget instanceof HTMLInputElement) touch("age");
+              }}
               value={value.age}
               onChange={(e) => change({ ...value, age: e.target.value })}
             />
           </label>
+          {issues.age && (
+            <p className="field-issue" role="alert" id="invite-age-error">
+              {issues.age}
+            </p>
+          )}
           <small>
             Достатъчни са име и години. Не въвеждайте фамилия или дата на
             раждане.
@@ -265,43 +300,71 @@ export function BirthdayInvitation({
   );
 }
 
-export function PrivateLink({ secret }: { secret: string }) {
-  const [copied, mark] = useState(false);
-  const [manual, show] = useState("");
+export function PrivateLink({
+  secret,
+  code,
+}: {
+  secret: string;
+  code: string;
+}) {
+  const [copied, mark] = useState<"code" | "link">();
+  const [manual, show] = useState<{ value: string; label: string }>();
+  async function copy(kind: "code" | "link") {
+    const value =
+      kind === "code"
+        ? code
+        : new URL(sitePath("/track#" + secret), location.origin).href;
+    mark(undefined);
+    show(undefined);
+    try {
+      await navigator.clipboard.writeText(value);
+      mark(kind);
+    } catch {
+      show({ value, label: kind === "code" ? "Личен код" : "Личен линк" });
+    }
+  }
   return (
-    <div className="tracking-copy">
-      <p>
-        Това е личният ви линк за проследяване, промяна и отказ. Не го
-        изпращайте на гостите.
-      </p>
-      <button
-        className="btn"
-        onClick={async () => {
-          const url = new URL(sitePath("/track#" + secret), location.origin)
-            .href;
-          try {
-            await navigator.clipboard.writeText(url);
-            mark(true);
-          } catch {
-            show(url);
-          }
-        }}
-      >
-        {copied ? <Check size={18} /> : <Copy size={18} />}
-        {copied ? "Линкът е копиран" : "Копирай личния линк"}
-      </button>
-      {manual && (
-        <input
-          readOnly
-          aria-label="Личен линк"
-          value={manual}
-          onFocus={(e) => e.target.select()}
-        />
+    <section className="tracking-copy" aria-label="Личен достъп">
+      {code && (
+        <>
+          <h3>Личен код</h3>
+          <output className="personal-code" aria-label="Личен код">
+            {code.slice(0, 3)} {code.slice(3)}
+          </output>
+          <p>
+            За проследяване въведете кода и телефона от резервацията или
+            отворете личния линк. Пазете ги само за себе си.
+          </p>
+        </>
       )}
-      <details>
-        <summary>Покажи личния код</summary>
-        <code>{secret}</code>
-      </details>
-    </div>
+      <div className="copy-options">
+        {code && (
+          <button type="button" className="btn" onClick={() => copy("code")}>
+            {copied === "code" ? <Check size={17} /> : <Copy size={17} />}{" "}
+            Копирай кода
+          </button>
+        )}
+        <button type="button" className="chip" onClick={() => copy("link")}>
+          {copied === "link" ? <Check size={17} /> : <LinkIcon size={17} />}{" "}
+          Копирай линка
+        </button>
+      </div>
+      <div role="status">
+        {copied && (
+          <p>{copied === "code" ? "Кодът е копиран." : "Линкът е копиран."}</p>
+        )}
+      </div>
+      {manual && (
+        <label>
+          {manual.label} · маркирайте и копирайте
+          <input
+            readOnly
+            value={manual.value}
+            onFocus={(e) => e.target.select()}
+            onClick={(e) => e.currentTarget.select()}
+          />
+        </label>
+      )}
+    </section>
   );
 }
