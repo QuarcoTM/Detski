@@ -133,18 +133,17 @@ try {
         await p.locator(".age-copy h3").innerText(),
       );
     }
-    const form = p.locator(".visit-plan");
-    await form.scrollIntoViewIfNeeded();
-    const date = form.locator("input");
-    const today = await p.evaluate(() =>
-      new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Sofia" }),
+    const invite = p.locator(".invitation");
+    await invite.scrollIntoViewIfNeeded();
+    assert.equal(await invite.locator("form").count(), 0);
+    assert.equal(
+      await invite.locator(".more").getAttribute("href"),
+      "/Detski/parties/",
     );
-    await date.fill(today);
-    assert.ok(await date.evaluate((input) => input.validity.rangeUnderflow));
-    await date.fill("2099-02-02");
-    await form.locator("select").selectOption("5");
-    await form.locator("button").click();
-    await p.waitForURL(/birthday\/\?date=2099-02-02&duration=5/);
+    await invite.locator(".btn").click();
+    await p.waitForURL(site + "birthday/");
+    await p.locator('[data-date][aria-pressed="true"]').waitFor();
+    await p.goto(site + "birthday/?date=2099-02-02&duration=5");
     await p.locator(".chosen-date").waitFor();
     assert.equal(
       await p.locator('.durations [aria-pressed="true"]').innerText(),
@@ -205,8 +204,8 @@ try {
   }
   async function checkHero() {
     assert.equal(
-      await p.locator("#party-title").innerText(),
-      "Кога ще празнуваме?",
+      await p.locator("#invitation-title").innerText(),
+      "Детски рожден ден",
     );
     assert.equal(await p.locator(".photos img[alt*='пързалка']").count(), 1);
     assert.equal(await p.locator('img[src*="rooms.webp"]').count(), 0);

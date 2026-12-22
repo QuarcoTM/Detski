@@ -1,22 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   ArrowRight,
   CalendarDays,
   Clock3,
   Coffee,
   MapPin,
-  PartyPopper,
+  UsersRound,
   Shapes,
   Ticket,
 } from "lucide-react";
-import {
-  money,
-  PLAY_PRICE,
-  REQUIRED_MENU_FROM,
-  Row,
-  Rows,
-  tomorrow,
-} from "../lib/model";
+import { money, PLAY_PRICE, Row, Rows } from "../lib/model";
 import { DEFAULT_MIN_KIDS } from "../lib/parties";
 import { imagePath, sitePath } from "../lib/site-path";
 
@@ -107,118 +100,80 @@ function ZoneFinder({ zones, sample }: { zones: Rows; sample: boolean }) {
   );
 }
 
-function Celebration({ site, photo }: { site: Row; photo: string }) {
-  const [date, setDate] = useState("");
-  const [duration, setDuration] = useState(2);
-  const [min, setMin] = useState("");
-  useEffect(() => setMin(tomorrow()), []);
+function Invitation({ site }: { site: Row }) {
   return (
-    <section className="celebration" aria-labelledby="party-title">
-      <svg
-        className="hills"
-        viewBox="0 0 1440 74"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M0 50Q170 -22 412 28T932 32T1440 25V75H0Z"
-          fill="currentColor"
-        />
-      </svg>
-      <div className="visit-feature">
-        <div className="visit-copy">
-          <div className="visit-kicker">
-            <PartyPopper /> Рождени дни
-          </div>
-          <h2 id="party-title">
-            Кога ще <span>празнуваме?</span>
-          </h2>
-          <p>
-            Изберете дата и продължителност, за да видите свободните места в
-            общата зала. Играта е {money(PLAY_PRICE)} на дете. За групи от{" "}
-            {REQUIRED_MENU_FROM} или повече деца е необходимо и детско меню за
-            всяко.
-          </p>
-          <p className="party-rule">
-            От {site.minKids ?? DEFAULT_MIN_KIDS} деца · от 2 до 5 часа
-            {site.sample ? " · Примерни цени" : ""}
-          </p>
-          {site.closed ? (
-            <a href={sitePath("/contacts")} className="btn">
-              Контакти <ArrowRight />
-            </a>
-          ) : (
-            <form
-              className="visit-plan"
-              action={sitePath("/birthday")}
-              method="get"
-            >
-              <label>
-                Дата
-                <input
-                  name="date"
-                  type="date"
-                  min={min}
-                  onFocus={() => setMin(tomorrow())}
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </label>
-              <label>
-                Продължителност
-                <select
-                  name="duration"
-                  value={duration}
-                  onChange={(e) => setDuration(Number(e.target.value))}
-                >
-                  {[2, 3, 4, 5].map((d) => (
-                    <option key={d} value={d}>
-                      {d} часа
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit" className="btn yellow">
-                <CalendarDays /> Провери свободните часове
-              </button>
-            </form>
-          )}
-        </div>
-        <div className="visit-picture">
-          <img
-            src={photo}
-            loading="lazy"
-            alt="Маса за рожден ден с цветни балони и парти шапки"
-          />
-          <svg
-            className="streamers"
-            aria-hidden="true"
-            viewBox="0 0 122 120"
-            fill="none"
-            strokeLinecap="round"
-            strokeWidth="6"
-          >
+    <section
+      className="visit-feature invitation"
+      aria-labelledby="invitation-title"
+    >
+      <div className="gift-bear" aria-hidden="true">
+        <img src={imagePath("/bear.svg")} alt="" width="96" height="100" />
+        <svg viewBox="0 0 196 160" fill="none">
+          <g transform="rotate(-13 97 55)">
             <path
-              d="M39 112C45 70 85 88 77 63S35 61 68 36C79 28 84 19 75 7"
-              stroke="#38836e"
+              d="M75 54 94 9Q96 4 99 10L119 54Q96 60 75 54"
+              fill="#ec7156"
             />
-            <path d="M15 66L7 48M34 38L42 18M93 85L115 79" stroke="#ed7357" />
-            <path d="M99 50L111 36M11 96L22 93" stroke="#dfa528" />
-          </svg>
-        </div>
+            <path
+              d="m88 23 14-7 4 9-24 12zm-9 22 30-14 4 9-33 16-5-2Z"
+              fill="#ffeac8"
+            />
+            <circle cx="96" cy="10" r="8" fill="#458c77" />
+          </g>
+          <ellipse cx="98" cy="153" rx="68" ry="5" fill="#e7e5cd" />
+          <rect x="49" y="115" width="98" height="39" rx="6" fill="#6ba994" />
+          <path d="M49 117h98v12H49z" fill="#468a75" />
+          <rect x="43" y="108" width="110" height="16" rx="5" fill="#94cab4" />
+          <path d="M88 108h20v46H88z" fill="#ee7555" />
+          <path d="M88 108h20v16H88z" fill="#ff9777" />
+          <g fill="#ffb632">
+            <rect x="58" y="101" width="22" height="17" rx="8" />
+            <rect x="116" y="101" width="22" height="17" rx="8" />
+          </g>
+          <g strokeWidth="4.5" strokeLinecap="round">
+            <path d="m40 47-8-10m119 3 6-13M17 114l-8 6" stroke="#e97151" />
+            <path d="m21 71-12-2m156-9 14-6m-15 76 8 6" stroke="#ffba32" />
+            <path
+              d="M31 99c-13 0-13-14-6-12s5 12-6 13M160 104c18-4 5-30 17-26s-2 17 10 14"
+              stroke="#529687"
+            />
+          </g>
+          <path
+            d="M55 8Q55 22 69 22 55 23 55 37 53 24 41 23 54 21 55 8Z"
+            fill="#ffc143"
+          />
+          <circle cx="140" cy="13" r="4" fill="#82bcdc" />
+          <circle cx="35" cy="132" r="4" fill="#f3b33d" />
+          <circle cx="187" cy="115" r="4" fill="#ed7457" />
+        </svg>
       </div>
-      <svg
-        className="hills lower"
-        viewBox="0 0 1440 74"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M0 28C286 -12 436 96 778 40S1200 15 1440 42V75H0Z"
-          fill="currentColor"
-        />
-      </svg>
+      <div className="invitation-copy">
+        <h2 id="invitation-title">
+          Детски <span>рожден ден</span>
+        </h2>
+        <p>
+          <span>
+            <UsersRound /> От {site.minKids ?? DEFAULT_MIN_KIDS} деца
+          </span>
+          <span>
+            <Clock3 /> 2 до 5 часа
+          </span>
+        </p>
+      </div>
+      <div className="invitation-links">
+        {site.closed ? (
+          <a className="btn" href={sitePath("/contacts")}>
+            Контакти <ArrowRight />
+          </a>
+        ) : (
+          <a className="btn yellow" href={sitePath("/birthday")}>
+            <CalendarDays /> Избери дата
+          </a>
+        )}
+        <a className="more" href={sitePath("/parties")}>
+          Цени и условия <ArrowRight />
+        </a>
+      </div>
     </section>
   );
 }
@@ -235,7 +190,7 @@ export function Visit({
   return (
     <>
       <ZoneFinder zones={zones} sample={site.sample} />
-      <Celebration site={site} photo={imagePath(visual("party"))} />
+      <Invitation site={site} />
       <section
         className="visit-feature coffee-stop"
         aria-labelledby="coffee-title"

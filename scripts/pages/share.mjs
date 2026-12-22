@@ -36,7 +36,7 @@ try {
     content: `
     .public{--page:90%}
     .mast{position:absolute;top:64px;left:62px;}
-    .mast:after,.mast nav,.end-nav,.hero-links,.controls,.portals,.visit-feature,.celebration,.foot-inner,.local{display:none}
+    .mast:after,.mast nav,.end-nav,.hero-links,.controls,.portals,.visit-feature,.foot-inner,.local{display:none}
     .brand{font-size:33px;}
     .cover{padding:42px 0 0;grid-template-columns:45% 55%}
     .cover-copy{padding-top:158px}
