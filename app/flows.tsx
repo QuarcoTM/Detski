@@ -15,12 +15,15 @@ import {
 } from "../lib/model";
 import QRCode from "qrcode";
 import { childCount, DEFAULT_MIN_KIDS, smallPartyNote } from "../lib/parties";
+import { PartyMeals } from "./party-meals";
 import { Sunshine } from "./identity";
 import { CallButton } from "./call";
 import {
   ArrowRight,
   CakeSlice,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   UsersRound,
 } from "lucide-react";
@@ -77,25 +80,50 @@ export function QR({ value }: { value: string }) {
 function Calendar({
   min,
   value,
+  month,
+  browse,
   choose,
 }: {
   min: string;
   value: string;
+  month: string;
+  browse: (month: string) => void;
   choose: (d: string) => void;
 }) {
-  const [month, change] = useState(value.slice(0, 7) || day().slice(0, 7));
-  const [y, m] = month.split("-").map(Number),
-    first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const [y, m] = month.split("-").map(Number);
+  const firstDay = new Date(y, m - 1, 1);
+  const first = (firstDay.getDay() + 6) % 7;
+  const shift = (delta: number) => {
+    const next = new Date(Date.UTC(y, m - 1 + delta, 1));
+    browse(next.toISOString().slice(0, 7));
+  };
   return (
-    <div>
-      <input
-        aria-label="Месец"
-        type="month"
-        min={min.slice(0, 7)}
-        value={month}
-        onChange={(e) => e.target.value && change(e.target.value)}
-      />
-      <div className="grid grid-cols-7 gap-1 my-4 text-center">
+    <div className="booking-calendar">
+      <div className="month-bar">
+        <button
+          type="button"
+          aria-label="Предишен месец"
+          disabled={month <= min.slice(0, 7)}
+          onClick={() => shift(-1)}
+        >
+          <ChevronLeft size={20} />
+        </button>
+        <span aria-live="polite">
+          {firstDay.toLocaleDateString("bg-BG", {
+            month: "long",
+            year: "numeric",
+          })}
+        </span>
+        <button
+          type="button"
+          aria-label="Следващ месец"
+          disabled={month === "9999-12"}
+          onClick={() => shift(1)}
+        >
+          <ChevronRight size={20} />
+        </button>
+      </div>
+      <div className="booking-days">
         {"Пн Вт Ср Чт Пт Сб Нд".split(" ").map((x) => (
           <span key={x}>{x}</span>
         ))}
@@ -103,15 +131,12 @@ function Calendar({
           const d = month + "-" + String(i + 1).padStart(2, "0");
           return (
             <button
+              type="button"
               key={d}
               disabled={d < min}
               data-date={d}
               aria-pressed={d === value}
-              style={{
-                gridColumnStart: i ? undefined : first + 1,
-                padding: "10px 0",
-              }}
-              className={"chip " + (value === d ? "on" : "")}
+              style={{ gridColumnStart: i ? undefined : first + 1 }}
               onClick={() => choose(d)}
             >
               {i + 1}
@@ -119,9 +144,11 @@ function Calendar({
           );
         })}
       </div>
+      {!value.startsWith(month) && <p role="status">Изберете ден от месеца.</p>}
     </div>
   );
 }
+
 function Pick({
   items,
   cart,
@@ -215,6 +242,9 @@ export function Birthday({
     [search, lookup] = useState(track);
   const { run, busy, notice, set: message } = useTask();
   const edit = (o: object) => set({ ...data, ...o });
+  const [browsing, browse] = useState("");
+  const displayedMonth =
+    browsing >= min.slice(0, 7) ? browsing : data.date.slice(0, 7);
   const minimum = byPhone ? 1 : (response?.minimum ?? onlineMin);
   const guests = Number(data.kids) + Number(data.adults);
   const smallParty =
@@ -443,11 +473,15 @@ export function Birthday({
   const slot = response?.slots?.find((x: Row) => x.id === data.time);
 
   const valid = slot?.free && !guestError;
+  const available = (n: number) =>
+    n === 1 ? "Остава 1 място" : "Остават " + n + " места";
   const places = (n: number) => (n === 1 ? "1 място" : n + " места");
   const menuRequired = Number(data.kids) >= REQUIRED_MENU_FROM;
-  const menuCount = list("item")
-    .filter((r) => r.kids)
-    .reduce((sum, r) => sum + Number(data.cart[r.id] || 0), 0);
+  const meals = list("item").filter((r) => r.kids);
+  const menuCount = meals.reduce(
+    (sum, r) => sum + Number(data.cart[r.id] || 0),
+    0,
+  );
   const menuMissing = menuRequired && menuCount < Number(data.kids);
   const input = (k: string, label: string, type = "text") => (
     <label>
@@ -473,7 +507,15 @@ export function Birthday({
         )}
       </div>
       <div className="grid2">
-        <div className={step === 1 ? "panel time-panel" : "panel"}>
+        <div
+          className={
+            step === 1
+              ? "panel time-panel"
+              : step === 3
+                ? "panel meals-panel"
+                : "panel"
+          }
+        >
           <small>
             Стъпка {step + 1} от {steps.length}
           </small>
@@ -499,7 +541,12 @@ export function Birthday({
                 key={min}
                 min={min}
                 value={data.date}
-                choose={(date) => edit({ date, time: "" })}
+                month={displayedMonth}
+                browse={browse}
+                choose={(date) => {
+                  browse("");
+                  edit({ date });
+                }}
               />
             </>
           ) : step === 1 ? (
@@ -536,7 +583,7 @@ export function Birthday({
                     key={duration}
                     aria-pressed={data.duration === duration}
                     onClick={() =>
-                      data.duration !== duration && edit({ duration, time: "" })
+                      data.duration !== duration && edit({ duration })
                     }
                   >
                     {duration} ч.
@@ -598,8 +645,8 @@ export function Birthday({
                           {slot.id}–{slot.endTime}
                         </strong>
                         <span>
-                          До {slot.availableSeats} гости общо (деца и
-                          възрастни).
+                          {available(slot.availableSeats)} общо за деца и
+                          възрастни.
                         </span>
                       </div>
                     </>
@@ -614,7 +661,7 @@ export function Birthday({
                   ) : !quote.slots.some((x: Row) => x.free) ? (
                     "Няма свободен час за тази група. Изберете друга продължителност или дата."
                   ) : data.time ? (
-                    "Избраният час вече не е свободен за вашата група. Изберете друг час."
+                    `За ${data.time} няма свободен интервал от ${data.duration} часа. Изберете друг час или продължителност.`
                   ) : (
                     <>
                       <Clock3 size={20} /> Изберете начален час, за да видите
@@ -633,8 +680,8 @@ export function Birthday({
             <>
               {slot && (
                 <p className="capacity-note">
-                  {slot.id}–{slot.endTime} · {places(slot.availableSeats)} общо
-                  за деца и възрастни
+                  {slot.id}–{slot.endTime} · {available(slot.availableSeats)}{" "}
+                  общо за деца и възрастни
                 </p>
               )}
               {input("kids", "Брой деца", "number")}
@@ -662,18 +709,13 @@ export function Birthday({
               )}
             </>
           ) : step === 3 ? (
-            <>
-              <p className={menuRequired ? "notice" : ""}>
-                {menuRequired
-                  ? `Изберете детско меню за всяко дете (избрани ${menuCount} от ${data.kids}).`
-                  : `Менюто е по избор. При ${REQUIRED_MENU_FROM} или повече деца е задължително.`}
-              </p>
-              <Pick
-                items={list("item").filter((r) => r.kids)}
-                cart={data.cart}
-                change={(cart) => edit({ cart })}
-              />
-            </>
+            <PartyMeals
+              items={meals}
+              count={menuCount}
+              kids={Number(data.kids)}
+              cart={data.cart}
+              change={(cart) => edit({ cart })}
+            />
           ) : step === 4 ? (
             <>
               {input("name", "Име на възрастен")}
@@ -726,7 +768,11 @@ export function Birthday({
             )}
             <button
               disabled={
-                busy || data.date < min || (step > 0 && (!quote || !valid))
+                busy ||
+                data.date < min ||
+                (step === 0 && !data.date.startsWith(displayedMonth)) ||
+                (step === 3 && menuMissing) ||
+                (step > 0 && (!quote || !valid))
               }
               className="btn yellow"
               onClick={() => {

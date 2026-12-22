@@ -147,6 +147,27 @@ try {
     await invite.locator(".btn").click();
     await p.waitForURL(site + "birthday/");
     await p.locator('[data-date][aria-pressed="true"]').waitFor();
+    const proceed = p.getByRole("button", { name: "Продължи" });
+    for (const width of [320, 390]) {
+      await p.setViewportSize({ width, height: 840 });
+      assert.ok(
+        await p
+          .locator(".booking-calendar,.month-bar,.same-day,.same-day strong")
+          .evaluateAll(
+            (els) =>
+              els.length === 4 &&
+              els.every((el) => el.scrollWidth <= el.clientWidth + 1),
+          ),
+      );
+    }
+    const month = p.locator(".month-bar span");
+    const original = await month.innerText();
+    assert.match(original, /[а-я]/i);
+    await p.getByRole("button", { name: "Следващ месец" }).click();
+    assert.notEqual(await month.innerText(), original);
+    assert.ok(await proceed.isDisabled());
+    await p.getByRole("button", { name: "Предишен месец" }).click();
+    assert.equal(await month.innerText(), original);
     await p.goto(site + "birthday/?date=2099-02-02&duration=5");
     await p.locator(".chosen-date").waitFor();
     assert.equal(
@@ -167,20 +188,27 @@ try {
     );
     assert.match(
       await p.locator(".time-result").innerText(),
-      /До \d+ гости общо/,
+      /Остават \d+ места/,
     );
     await p.locator(".durations button").first().click();
     await p.locator('.party-slots[aria-busy="false"] button').first().waitFor();
-    assert.equal(
-      await p.locator('.party-slots [aria-pressed="true"]').count(),
-      0,
-    );
-    await slot.click();
+    assert.equal(await slot.getAttribute("aria-pressed"), "true");
     assert.equal(
       await p.locator(".time-result strong").innerText(),
       "10:00–12:00",
     );
-    const proceed = p.getByRole("button", { name: "Продължи" });
+    await p.locator('[data-time="18:00"]').click();
+    await p.locator(".durations button").last().click();
+    await p.locator('.party-slots[aria-busy="false"] button').first().waitFor();
+    assert.ok(await proceed.isDisabled());
+    assert.match(await p.locator(".time-result").innerText(), /18:00/);
+    await p.locator(".durations button").first().click();
+    await p.locator('[data-time="18:00"][aria-pressed="true"]').waitFor();
+    await slot.click();
+    await p.locator(".chosen-date").click();
+    await p.locator('[data-date="2099-02-03"]').click();
+    await proceed.click();
+    await p.locator('[data-time="10:00"][aria-pressed="true"]').waitFor();
     await proceed.click();
     const kids = p.getByRole("spinbutton", { name: "Брой деца" });
     await kids.fill("4");
@@ -193,10 +221,31 @@ try {
     assert.ok(await proceed.isDisabled());
     await kids.fill("5");
     await message.waitFor({ state: "hidden" });
-    await p.getByRole("button", { name: "Назад", exact: true }).click();
+    await proceed.click();
+    const back = p.getByRole("button", { name: "Назад", exact: true });
+    const meals = p.locator(".party-meal");
+    await meals.first().waitFor();
+    assert.ok(await proceed.isEnabled());
+    await back.click();
+    await kids.fill("10");
+    await proceed.click();
+    await meals.first().waitFor();
+    assert.ok(await proceed.isDisabled());
+    await meals.first().locator(".fill-meals").click();
+    assert.equal(await meals.first().locator("input").inputValue(), "10");
+    await meals.first().locator('[aria-label^="Намали"]').click();
+    assert.ok(await proceed.isDisabled());
+    await meals.nth(1).locator('[aria-label^="Добави"]').click();
+    await proceed.click();
+    await p.getByLabel("Име на възрастен").waitFor();
+    await back.click();
+    assert.equal(await meals.first().locator("input").inputValue(), "9");
+    assert.equal(await meals.nth(1).locator("input").inputValue(), "1");
+    await back.click();
+    await back.click();
     await p.locator(".chosen-date").click();
-    await p.locator('[data-date="2099-02-02"][aria-pressed="true"]').waitFor();
-    console.log("Zone selection and birthday date + duration passed");
+    await p.locator('[data-date="2099-02-03"][aria-pressed="true"]').waitFor();
+    console.log("Zone selection, calendar, slot retention and meal mix passed");
     await p.setViewportSize({ width: 1440, height: 950 });
   }
   async function checkSwipe() {
