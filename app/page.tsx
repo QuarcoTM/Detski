@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: Args) {
       images: [
         new URL(
           s.image === "/play.webp" && s.name === "Детски център" && !s.logo
-            ? "/kyustendil.jpg"
+            ? "/kyustendil.jpg?interiors"
             : s.image,
           base,
         ).href,

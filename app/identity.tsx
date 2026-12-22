@@ -1,3 +1,4 @@
+import { Visit } from "./home-visit";
 import { useState, useRef } from "react";
 import {
   ArrowRight,
@@ -84,7 +85,15 @@ function Flight() {
   );
 }
 
-export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
+export function Home({
+  site,
+  gallery,
+  zones,
+}: {
+  site: Row;
+  gallery: Rows;
+  zones: Rows;
+}) {
   const [index, show] = useState(0);
   const [interacted, mark] = useState(false);
   const visual = (id: string) =>
@@ -92,17 +101,17 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
   const slides = [
     {
       img: site.image,
-      alt: "Две деца се смеят в басейн с цветни топки",
+      alt: "Дървени къщички с пързалка и цветни топки в светла зала за игра",
       label: "Игра",
     },
     {
       img: visual("party"),
-      alt: "Детски рожден ден с торта и балони",
+      alt: "Празнична маса с балони и парти шапки",
       label: "Рождени дни",
     },
     {
       img: visual("kitchen"),
-      alt: "Капучино и палачинки в семейно кафе",
+      alt: "Кафе бар с дървени маси и чаша капучино",
       label: "Кухня и бар",
     },
     {
@@ -268,9 +277,9 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
       </section>
       <section className="portals" aria-label="Разгледайте центъра">
         {[
-          ["zones", "Детски зони", "0–3 г. · 3–8 г. · 8+ г.", "rooms"],
-          ["parties", "Рождени дни", "Меню и резервации", "party"],
-          ["menu", "Кухня и бар", "Храна и напитки", "kitchen"],
+          ["zones", "Детски зони", "0–3 г. · 3–8 г. · 8+ г.", "rainbow"],
+          ["parties", "Рождени дни", "Меню и резервации", "balloons"],
+          ["menu", "Кухня и бар", "Храна и напитки", "cup"],
         ].map(([path, title, copy, photo]) => (
           <a href={sitePath("/" + path)} className="portal" key={path}>
             <div>
@@ -283,12 +292,13 @@ export function Home({ site, gallery }: { site: Row; gallery: Rows }) {
             <img
               loading="lazy"
               decoding="async"
-              src={imagePath(visual(photo))}
+              src={imagePath("/" + photo + ".webp")}
               alt=""
             />
           </a>
         ))}
       </section>
+      <Visit site={site} zones={zones} visual={visual} />
     </div>
   );
 }

@@ -180,7 +180,7 @@ export default function Client({
             <h1>{pendingTitle}</h1>
           </div>
         ) : route === "home" ? (
-          <Home site={s} gallery={list("gallery")} />
+          <Home site={s} gallery={list("gallery")} zones={list("zone")} />
         ) : (
           <div className={"wrap sub page-" + route}>
             {s.sample &&
@@ -304,7 +304,7 @@ export default function Client({
                       Запази рожден ден
                     </Link>
                   </div>
-                  <img src={image("party")} alt="Рожден ден с торта и балони" />
+                  <img src={image("party")} alt="Украсена празнична маса с балони" />
                 </section>
                 <div className="panel package">
                   <h2>{money(PLAY_PRICE)} на дете</h2>
@@ -358,7 +358,7 @@ export default function Client({
                   </div>
                   <img
                     src={image("kitchen")}
-                    alt="Закуска и кафе до детските зони"
+                    alt="Общата зала с кафе бар и дървени маси"
                   />
                 </section>
               </>

@@ -112,6 +112,52 @@ try {
       await notice.waitFor({ state: "hidden" });
     }
   }
+  async function checkVisit() {
+    await p.setViewportSize({ width: 390, height: 900 });
+    await p.goto(site);
+    await p.locator('main[aria-busy="false"]').waitFor();
+    await p.locator(".finder").scrollIntoViewIfNeeded();
+    const ages = p.locator(".age-choice button");
+    assert.equal(await ages.count(), 3);
+    for (const i of [1, 2, 0]) {
+      await ages.nth(i).click();
+      assert.equal(await ages.nth(i).getAttribute("aria-pressed"), "true");
+      assert.equal(
+        await p.locator(".finder .btn").getAttribute("href"),
+        `/Detski/zone/z${i}/`,
+      );
+      const photo = p.locator('.photo-arch img[aria-hidden="false"]');
+      await photo.evaluate((img) => img.decode());
+      assert.equal(
+        await photo.getAttribute("alt"),
+        await p.locator(".age-copy h3").innerText(),
+      );
+    }
+    const form = p.locator(".visit-plan");
+    await form.scrollIntoViewIfNeeded();
+    const date = form.locator("input");
+    const today = await p.evaluate(() =>
+      new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Sofia" }),
+    );
+    await date.fill(today);
+    assert.ok(await date.evaluate((input) => input.validity.rangeUnderflow));
+    await date.fill("2099-02-02");
+    await form.locator("select").selectOption("5");
+    await form.locator("button").click();
+    await p.waitForURL(/birthday\/\?date=2099-02-02&duration=5/);
+    await p.locator(".chosen-date").waitFor();
+    assert.equal(
+      await p.locator('.durations [aria-pressed="true"]').innerText(),
+      "5 ч.",
+    );
+    const slot = p.locator('[data-time="10:00"] b');
+    await slot.waitFor({ timeout: 15000 });
+    assert.equal(await slot.innerText(), "10:00–15:00");
+    await p.locator(".chosen-date").click();
+    await p.locator('[data-date="2099-02-02"][aria-pressed="true"]').waitFor();
+    console.log("Zone selection and birthday date + duration passed");
+    await p.setViewportSize({ width: 1440, height: 950 });
+  }
   async function checkSwipe() {
     for (const [direction, index] of [
       [-1, 1],
@@ -268,6 +314,13 @@ try {
       await checkCall();
       await checkReveal();
       await checkSwipe();
+      for (const feature of await p.locator(".visit-feature").all()) {
+        await feature.scrollIntoViewIfNeeded();
+        await feature
+          .locator("img")
+          .first()
+          .evaluate((img) => img.decode());
+      }
       await p.locator(".valley").scrollIntoViewIfNeeded();
       await p.locator(".valley.entered").waitFor({ timeout: 3500 });
       await p.locator(".foot .fine button").click();
@@ -313,6 +366,7 @@ try {
         catalogs,
         "catalog request(s)",
       );
+      await checkVisit();
     }
     if (path === "admin/") assert.match(p.url(), /profile/);
     if (path === "birthday/") {
@@ -360,6 +414,8 @@ try {
     if (path === "prices/")
       await p.locator(".tariff .age-link").first().waitFor();
     if (path === "menu/") {
+      assert.doesNotMatch(await p.locator("main").innerText(), /палачинка/i);
+      assert.equal(await p.locator('img[src*="menu8.webp"]').count(), 0);
       await p.locator(".chips button").nth(1).click();
       assert.equal(
         await p.locator(".chips button").nth(1).getAttribute("aria-pressed"),

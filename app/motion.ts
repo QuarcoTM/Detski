@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 const sections = [
   ".portal",
+  ".visit-feature",
   ".zone",
   ".package",
   ".photo",

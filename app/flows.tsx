@@ -246,15 +246,28 @@ export function Birthday({
     }
   }, [min, data.date, search, record]);
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const date = params.get("date") || "";
+    const duration = Number(params.get("duration"));
+    const fromHome =
+      !track &&
+      !byPhone &&
+      /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+      date >= tomorrow() &&
+      [2, 3, 4, 5].includes(duration) &&
+      Number.isFinite(Date.parse(date)) &&
+      new Date(date).toISOString().slice(0, 10) === date;
     set((d: any) => ({
       ...d,
+      ...(fromHome ? { date, duration } : {}),
       request: crypto.randomUUID(),
     }));
+    if (fromHome) next(1);
     if (track && location.hash)
       api("track", { secret: location.hash.slice(1) })
         .then(show)
         .catch((e) => message(e.message));
-  }, [track, message]);
+  }, [track, message, byPhone]);
   useEffect(() => {
     if (search || record || data.date < min || guestError) return;
     let live = true;
@@ -469,6 +482,14 @@ export function Birthday({
             </>
           ) : step === 1 ? (
             <>
+              <button
+                type="button"
+                className="chosen-date"
+                onClick={() => next(0)}
+              >
+                <CalendarDays size={18} />
+                {data.date.split("-").reverse().join(".")} · Смени датата
+              </button>
               <div
                 className="durations"
                 role="group"
@@ -745,7 +766,11 @@ export function Food({ rows }: { rows: Rows }) {
       <div className="chips">
         {[
           { id: "", name: "Всички" },
-          ...rows.filter((x) => x.kind === "category"),
+          ...rows.filter(
+            (x) =>
+              x.kind === "category" &&
+              items.some((item) => item.category === x.id),
+          ),
         ].map((r) => (
           <button
             aria-pressed={cat === r.id}
