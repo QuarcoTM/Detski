@@ -10,7 +10,7 @@ import {
   Ticket,
 } from "lucide-react";
 import { money, PLAY_PRICE, Row, Rows } from "../lib/model";
-import { DEFAULT_MIN_KIDS } from "../lib/parties";
+import { childCount, DEFAULT_MIN_KIDS, smallPartyNote } from "../lib/parties";
 import { imagePath, sitePath } from "../lib/site-path";
 
 function Sparks() {
@@ -101,6 +101,7 @@ function ZoneFinder({ zones, sample }: { zones: Rows; sample: boolean }) {
 }
 
 function Invitation({ site }: { site: Row }) {
+  const minimum = site.minKids ?? DEFAULT_MIN_KIDS;
   return (
     <section
       className="visit-feature invitation"
@@ -153,12 +154,13 @@ function Invitation({ site }: { site: Row }) {
         </h2>
         <p>
           <span>
-            <UsersRound /> От {site.minKids ?? DEFAULT_MIN_KIDS} деца
+            <UsersRound /> Онлайн от {childCount(minimum)}
           </span>
           <span>
             <Clock3 /> 2 до 5 часа
           </span>
         </p>
+        {minimum > 1 && <small>{smallPartyNote(minimum)}</small>}
       </div>
       <div className="invitation-links">
         {site.closed ? (

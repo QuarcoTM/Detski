@@ -2148,20 +2148,56 @@ article .call svg {
   }
 }
 
-/* Party duration and capacity for the entire selected interval */
+/* Time selection */
+.time-panel {
+  container-type: inline-size;
+}
+.chosen-date {
+  width: 100%;
+  gap: 9px;
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 760;
+  flex-wrap: wrap;
+  text-align: left;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e3ebe5;
+}
+.chosen-date svg {
+  color: #b74931;
+}
+.chosen-date span {
+  margin-left: auto;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.time-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 820;
+  margin: 20px 0 10px;
+}
+.time-label span {
+  font-size: 13px;
+  font-weight: 600;
+  color: #666863;
+  text-decoration: line-through;
+}
 .durations,
 .party-slots {
   display: grid;
   gap: 8px;
 }
 .durations {
-  grid-template-columns: repeat(4, 1fr);
-  border-radius: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 17px;
   padding: 5px;
-  background: #f5f3ed;
+  background: #f6f3eb;
 }
 .durations button {
-  border-radius: 16px;
+  border-radius: 13px;
   min-height: 44px;
   font-weight: 800;
 }
@@ -2170,30 +2206,32 @@ article .call svg {
   color: #173c34;
 }
 .party-slots {
-  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
-  margin-block: 18px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-.party-slots button {
-  border: 1px solid #d5e6d9;
-  background: #f0f7ef;
-  padding: 11px 2px;
-  border-radius: 16px;
+.party-slots button,
+.party-slots > span {
+  min-height: 46px;
+  border: 1px solid #c9ded4;
+  color: var(--ink);
+  padding: 6px 0;
+  border-radius: 13px;
   font-size: 16px;
+  font-weight: 760;
   font-variant-numeric: tabular-nums;
 }
-.party-slots b {
-  font-size: inherit;
-  white-space: nowrap;
+.party-slots > span {
+  display: grid;
+  place-items: center;
+  color: #64746e;
+  background: #f8faf8;
+  border-color: transparent;
 }
-.party-slots b,
-.party-slots span {
-  display: block;
+.party-slots button:not(:disabled):hover {
+  opacity: 1;
+  background: #eaf5ed;
+  border-color: var(--ink);
 }
-.party-slots span {
-  font-size: 13px;
-  font-weight: 650;
-}
-.party-slots button[aria-pressed="true"] {
+.party-slots button[aria-pressed="true"]:enabled {
   background: var(--ink);
   color: white;
   border-color: var(--ink);
@@ -2201,15 +2239,76 @@ article .call svg {
 .party-slots button:disabled {
   color: #69635d;
   background: #f6f5f3;
-  border-color: #e6e3dd;
-  opacity: 1;
-}
-.party-slots button:disabled b {
+  border-color: transparent;
   text-decoration: line-through;
-}
-.party-slots button:not(:disabled):hover {
   opacity: 1;
-  border-color: var(--ink);
+}
+.time-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #edf6ec;
+  color: var(--ink);
+  padding: 14px 16px;
+  margin-top: 20px;
+  min-height: 80px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.time-result svg {
+  flex-shrink: 0;
+}
+.time-result strong {
+  display: block;
+  font-size: 22px;
+  margin-bottom: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.time-panel > .flex {
+  justify-content: space-between;
+}
+.time-panel > .flex .btn {
+  padding: 12px 26px;
+}
+.time-summary {
+  align-self: start;
+}
+.time-summary img {
+  width: 100%;
+  aspect-ratio: 2.1;
+  object-fit: cover;
+  border-radius: 18px;
+  margin-bottom: 24px;
+}
+.time-summary > p:last-child {
+  font-size: 15px;
+  margin-bottom: 0;
+}
+@container (max-width: 393px) {
+  .party-slots {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .party-slots button {
+    font-size: 15px;
+  }
+  .time-panel > .flex .btn {
+    padding-inline: 16px;
+  }
+}
+@container (max-width: 290px) {
+  .chosen-date, .chosen-date span, .time-label span {
+    font-size: 13px;
+  }
+  .chosen-date, .party-slots, .durations {
+    gap: 5px;
+  }
+  .party-slots button {
+    font-size: 14px;
+  }
+  .time-label {
+    font-size: 14px;
+  }
 }
 .capacity-note {
   padding: 11px 15px;
@@ -2220,14 +2319,6 @@ article .call svg {
 }
 .party-summary .capacity-note {
   background: #ffffffa6;
-}
-@media (max-width: 380px) {
-  .party-slots {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .party-slots button {
-    font-size: 14px;
-  }
 }
 .party-step {
   scroll-margin-top: 40px;
@@ -2384,11 +2475,7 @@ article .call svg {
   min-height: 54px;
   padding-inline: 25px;
 }
-.chosen-date {
-  font-size: 15px;
-  min-height: 44px;
-  margin-bottom: 10px;
-}
+
 .coffee-stop {
   padding-bottom: clamp(50px, 7vw, 114px);
 }
@@ -2544,10 +2631,18 @@ article .call svg {
 }
 .invitation-copy p {
   margin: 22px 0 0;
+  flex-wrap: wrap;
   gap: clamp(18px, 2vw, 35px);
   font-size: clamp(15px, 1.15vw, 19px);
   color: #355a50;
   font-weight: 750;
+}
+.invitation-copy small {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(14px, 1.05vw, 18px);
+  color: #355a50;
+  font-weight: 650;
 }
 .invitation-copy svg {
   width: 1.25em;

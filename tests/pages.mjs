@@ -135,6 +135,10 @@ try {
     }
     const invite = p.locator(".invitation");
     await invite.scrollIntoViewIfNeeded();
+    assert.match(
+      await invite.innerText(),
+      /За 1–4 деца резервирайте по телефона/,
+    );
     assert.equal(await invite.locator("form").count(), 0);
     assert.equal(
       await invite.locator(".more").getAttribute("href"),
@@ -149,9 +153,47 @@ try {
       await p.locator('.durations [aria-pressed="true"]').innerText(),
       "5 ч.",
     );
-    const slot = p.locator('[data-time="10:00"] b');
+    const slot = p.locator('[data-time="10:00"]');
     await slot.waitFor({ timeout: 15000 });
-    assert.equal(await slot.innerText(), "10:00–15:00");
+    assert.equal(await slot.innerText(), "10:00");
+    assert.doesNotMatch(
+      await p.locator(".party-slots").innerText(),
+      /места|място/,
+    );
+    await slot.click();
+    assert.equal(
+      await p.locator(".time-result strong").innerText(),
+      "10:00–15:00",
+    );
+    assert.match(
+      await p.locator(".time-result").innerText(),
+      /До \d+ гости общо/,
+    );
+    await p.locator(".durations button").first().click();
+    await p.locator('.party-slots[aria-busy="false"] button').first().waitFor();
+    assert.equal(
+      await p.locator('.party-slots [aria-pressed="true"]').count(),
+      0,
+    );
+    await slot.click();
+    assert.equal(
+      await p.locator(".time-result strong").innerText(),
+      "10:00–12:00",
+    );
+    const proceed = p.getByRole("button", { name: "Продължи" });
+    await proceed.click();
+    const kids = p.getByRole("spinbutton", { name: "Брой деца" });
+    await kids.fill("4");
+    const message = p.locator('.same-day[role="alert"]');
+    assert.match(
+      await message.innerText(),
+      /За 4 деца можете да резервирате по телефона/,
+    );
+    assert.ok(await message.locator(".call").isVisible());
+    assert.ok(await proceed.isDisabled());
+    await kids.fill("5");
+    await message.waitFor({ state: "hidden" });
+    await p.getByRole("button", { name: "Назад", exact: true }).click();
     await p.locator(".chosen-date").click();
     await p.locator('[data-date="2099-02-02"][aria-pressed="true"]').waitFor();
     console.log("Zone selection and birthday date + duration passed");
@@ -374,6 +416,18 @@ try {
       await checkVisit();
     }
     if (path === "admin/") assert.match(p.url(), /profile/);
+    if (path === "parties/" || path === "birthday/")
+      assert.match(
+        await p.locator(".same-day").innerText(),
+        /За 1–4 деца резервирайте по телефона/,
+      );
+    if (path === "faq/") {
+      const question = p
+        .locator("details")
+        .filter({ hasText: "по-малко от 5 деца" });
+      await question.locator("summary").click();
+      assert.match(await question.innerText(), /само за онлайн резервации/);
+    }
     if (path === "birthday/") {
       await p.locator(".party-summary").waitFor();
       await p
@@ -395,20 +449,17 @@ try {
       await p
         .getByRole("button", { name: "Продължи" })
         .click({ timeout: 15000 });
-      await p.getByRole("heading", { name: "Свободен час" }).waitFor();
+      await p.getByRole("heading", { name: "Избери час" }).waitFor();
       const slots = p.locator(".party-slots");
       await p
         .locator('.party-slots[aria-busy="false"]')
         .waitFor({ timeout: 15000 });
       if (await slots.locator("button").count()) {
         assert.match(
-          await slots.locator("b").first().innerText(),
-          /^\d\d:\d\d–\d\d:\d\d$/,
+          await slots.locator("button").first().innerText(),
+          /^\d\d:\d\d$/,
         );
-        assert.match(
-          await slots.locator("span").first().innerText(),
-          /^(Заето|\d+ (места|място))$/,
-        );
+        assert.doesNotMatch(await slots.innerText(), /места|място/);
         assert.ok(
           await p.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,

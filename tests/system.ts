@@ -111,6 +111,33 @@ test("same-day bookings are available only to authorised phone staff", async (t)
     status: "Отказана",
   });
 });
+test("reception can book four children by phone and charge for exactly four", async () => {
+  const data = {
+    action: "book",
+    date: "2099-03-16",
+    time: "11:00",
+    duration: 2,
+    kids: 4,
+    adults: 2,
+    name: "Test",
+    phone: "123456789",
+    request: randomUUID(),
+    total: 8,
+  };
+  await assert.rejects(dispatch(data), /5 деца/);
+  const booking = await dispatch({ ...data, byPhone: true }, "s2");
+  assert.equal(booking.byPhone, true);
+  assert.equal(booking.kids, 4);
+  assert.equal(booking.seats, 6);
+  assert.equal(booking.lines[0].qty, 4);
+  assert.equal(booking.total, 8);
+  await owner("manage", {
+    id: booking.id,
+    tables: 1,
+    private: false,
+    status: "Отказана",
+  });
+});
 test("online minimum, half-open intervals and available seats across the whole party", async () => {
   const b = {
     date: "2099-01-08",

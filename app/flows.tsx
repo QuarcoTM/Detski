@@ -14,10 +14,16 @@ import {
   REQUIRED_MENU_FROM,
 } from "../lib/model";
 import QRCode from "qrcode";
-import { DEFAULT_MIN_KIDS } from "../lib/parties";
+import { childCount, DEFAULT_MIN_KIDS, smallPartyNote } from "../lib/parties";
 import { Sunshine } from "./identity";
 import { CallButton } from "./call";
-import { ArrowRight, CakeSlice, CalendarDays, UsersRound } from "lucide-react";
+import {
+  ArrowRight,
+  CakeSlice,
+  CalendarDays,
+  Clock3,
+  UsersRound,
+} from "lucide-react";
 export async function api(action: string, params: object = {}) {
   const res = await siteFetch("/api", {
     method: "POST",
@@ -160,10 +166,21 @@ function Pick({
     </div>
   ));
 }
-export function SameDay({ phone }: { phone?: string }) {
+export function PhoneBookings({
+  phone,
+  minimum,
+}: {
+  phone?: string;
+  minimum: number;
+}) {
   return (
     <div className="same-day">
-      <span>{phoneOnly}</span>
+      <span>
+        {minimum > 1 && (
+          <strong className="block">{smallPartyNote(minimum)}</strong>
+        )}
+        {phoneOnly}
+      </span>
       <CallButton phone={phone} />
     </div>
   );
@@ -200,9 +217,15 @@ export function Birthday({
   const edit = (o: object) => set({ ...data, ...o });
   const minimum = byPhone ? 1 : (response?.minimum ?? onlineMin);
   const guests = Number(data.kids) + Number(data.adults);
-  const guestError =
-    !Number.isInteger(Number(data.kids)) || data.kids < minimum
-      ? `Въведете поне ${minimum} ${minimum === 1 ? "дете" : "деца"}.`
+  const smallParty =
+    !byPhone &&
+    Number.isInteger(Number(data.kids)) &&
+    data.kids >= 1 &&
+    data.kids < minimum;
+  const guestError = smallParty
+    ? `За ${childCount(Number(data.kids))} можете да резервирате по телефона. Не е нужно да каните още деца.`
+    : !Number.isInteger(Number(data.kids)) || data.kids < minimum
+      ? `Въведете поне ${childCount(minimum)}.`
       : !Number.isInteger(Number(data.adults)) || data.adults < 1
         ? "Нужен е поне един възрастен."
         : guests > 400 || data.kids > 200 || data.adults > 200
@@ -318,7 +341,7 @@ export function Birthday({
   }, [step, search, record, guestError, data.date, min, payload, message]);
   const steps = [
     "Дата",
-    "Свободен час",
+    "Избери час",
     "Брой гости",
     "Детско меню",
     "Контакти",
@@ -450,7 +473,7 @@ export function Birthday({
         )}
       </div>
       <div className="grid2">
-        <div className="panel">
+        <div className={step === 1 ? "panel time-panel" : "panel"}>
           <small>
             Стъпка {step + 1} от {steps.length}
           </small>
@@ -466,11 +489,10 @@ export function Birthday({
             <>
               {!byPhone && (
                 <>
-                  <SameDay phone={phone} />
                   <p>
-                    Минимум {minimum} деца за онлайн резервация · от 2 до 5
-                    часа.
+                    Онлайн резервации от {childCount(minimum)} · 2 до 5 часа.
                   </p>
+                  <PhoneBookings phone={phone} minimum={minimum} />
                 </>
               )}
               <Calendar
@@ -487,13 +509,27 @@ export function Birthday({
                 className="chosen-date"
                 onClick={() => next(0)}
               >
-                <CalendarDays size={18} />
-                {data.date.split("-").reverse().join(".")} · Смени датата
+                <CalendarDays size={19} />
+                <time dateTime={data.date}>
+                  {new Date(data.date + "T12:00:00Z").toLocaleDateString(
+                    "bg-BG",
+                    {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                      timeZone: "Europe/Sofia",
+                    },
+                  )}
+                </time>
+                <span>Смени датата</span>
               </button>
+              <div className="time-label" id="duration-label">
+                Продължителност
+              </div>
               <div
                 className="durations"
                 role="group"
-                aria-label="Продължителност"
+                aria-labelledby="duration-label"
               >
                 {[2, 3, 4, 5].map((duration) => (
                   <button
@@ -507,44 +543,86 @@ export function Birthday({
                   </button>
                 ))}
               </div>
-              <p>Местата са общо за деца и възрастни за целия избран период.</p>
+              <div className="time-label" id="start-label">
+                Начален час
+                {quote?.slots.some((x: Row) => !x.free) && (
+                  <span>Недостъпни</span>
+                )}
+              </div>
               {guestError && <p className="notice">{guestError}</p>}
-              {!quote && !notice && !guestError && (
-                <p role="status">Проверяваме свободните места…</p>
-              )}
               <div
                 className="party-slots"
-                aria-label="Часове и свободни места"
-                aria-busy={!quote}
+                role="group"
+                aria-labelledby="start-label"
+                aria-busy={!quote && !notice && !guestError}
               >
+                {!quote &&
+                  !guestError &&
+                  !notice &&
+                  response?.slots.map((x: Row) => (
+                    <span key={x.id} aria-hidden="true">
+                      {x.id}
+                    </span>
+                  ))}
                 {!guestError &&
                   quote?.slots.map((x: Row) => (
                     <button
+                      type="button"
                       disabled={!x.free}
                       aria-pressed={data.time === x.id && x.free}
+                      aria-label={
+                        x.id +
+                        " до " +
+                        x.endTime +
+                        (x.free
+                          ? ""
+                          : x.availableSeats
+                            ? " · Недостатъчно места"
+                            : " · Заето")
+                      }
                       data-time={x.id}
                       key={x.id}
                       onClick={() => edit({ time: x.id })}
                     >
-                      <b>
-                        {x.id}–{x.endTime}
-                      </b>
-                      <span>
-                        {x.availableSeats ? places(x.availableSeats) : "Заето"}
-                      </span>
+                      {x.id}
                     </button>
                   ))}
               </div>
-              {quote && !quote.slots.length && (
-                <p>Няма работни часове за този ден.</p>
+              {!guestError && (
+                <div className="time-result" role="status" aria-live="polite">
+                  {quote && slot?.free ? (
+                    <>
+                      <Clock3 size={21} />
+                      <div>
+                        <strong>
+                          {slot.id}–{slot.endTime}
+                        </strong>
+                        <span>
+                          До {slot.availableSeats} гости общо (деца и
+                          възрастни).
+                        </span>
+                      </div>
+                    </>
+                  ) : !quote ? (
+                    notice ? (
+                      "Не успяхме да проверим часовете."
+                    ) : (
+                      "Проверяваме часовете…"
+                    )
+                  ) : !quote.slots.length ? (
+                    "Няма работни часове за този ден."
+                  ) : !quote.slots.some((x: Row) => x.free) ? (
+                    "Няма свободен час за тази група. Изберете друга продължителност или дата."
+                  ) : data.time ? (
+                    "Избраният час вече не е свободен за вашата група. Изберете друг час."
+                  ) : (
+                    <>
+                      <Clock3 size={20} /> Изберете начален час, за да видите
+                      края на празника и свободните места.
+                    </>
+                  )}
+                </div>
               )}
-              {quote?.slots.length > 0 &&
-                !quote.slots.some((x: Row) => x.free) && (
-                  <p>
-                    Няма свободен час за тази група. Изберете друга
-                    продължителност или дата.
-                  </p>
-                )}
               {(data.kids > minimum || data.adults > 1 || guestError) && (
                 <button className="chip mt-3" onClick={() => next(2)}>
                   Промени броя гости
@@ -555,17 +633,24 @@ export function Birthday({
             <>
               {slot && (
                 <p className="capacity-note">
-                  {slot.id}–{slot.endTime} · до {places(slot.availableSeats)}
+                  {slot.id}–{slot.endTime} · {places(slot.availableSeats)} общо
+                  за деца и възрастни
                 </p>
               )}
               {input("kids", "Брой деца", "number")}
               <p>
-                Минимум {minimum} {minimum === 1 ? "дете" : "деца"} ·{" "}
+                {byPhone ? "По телефона" : "Онлайн"} от {childCount(minimum)} ·{" "}
                 {money(PLAY_PRICE)} на дете
               </p>
+              {smallParty && (
+                <div className="same-day" role="alert">
+                  <span>{guestError}</span>
+                  <CallButton phone={phone} />
+                </div>
+              )}
               {input("adults", "Брой възрастни", "number")}
               <p>Храната и напитките за възрастни се поръчват на място.</p>
-              {guestError && (
+              {guestError && !smallParty && (
                 <p className="notice" role="alert">
                   {guestError}
                 </p>
@@ -694,49 +779,84 @@ export function Birthday({
             </button>
           </div>
         </div>
-        <div>
-          <div className="panel party-summary">
+        {step === 1 ? (
+          <div className="panel party-summary time-summary">
+            <img
+              src={imagePath(
+                list("gallery").find((x) => x.id === "party")?.image ||
+                  "/party.webp",
+              )}
+              alt=""
+            />
             <h3>
-              <CakeSlice />
-              Вашият празник
+              <CakeSlice /> Вашият празник
             </h3>
             <p>
               <CalendarDays size={18} />
               {data.date.split("-").reverse().join(".")}
-              {data.time
-                ? " · " + data.time + (slot ? "–" + slot.endTime : "")
-                : ""}{" "}
-              · {data.duration} ч.
             </p>
             <p>
-              <UsersRound size={18} />
-              {data.kids} {Number(data.kids) === 1 ? "дете" : "деца"} ·{" "}
-              {data.adults}{" "}
-              {Number(data.adults) === 1 ? "възрастен" : "възрастни"}
+              <Clock3 size={18} />
+              {quote && slot?.free ? slot.id + "–" + slot.endTime + " · " : ""}
+              {data.duration} часа
             </p>
-            {!byPhone && step > 0 && (
-              <p>Онлайн резервации за поне {minimum} деца.</p>
-            )}
-            {slot && !guestError && (
-              <p className="capacity-note" aria-live="polite">
-                {guests} гости от {places(slot.availableSeats)} за този час
-              </p>
-            )}
-            {!guestError &&
-              quote?.lines.map((l: Row, i: number) => (
-                <div className="line" key={i}>
-                  {l.name} × {l.qty}
-                  <b>{money(l.sum)}</b>
-                </div>
-              ))}
-            <h2>Общо {quote && !guestError ? money(quote.total) : "—"}</h2>
+            <div className="line">
+              <span>Игра на дете</span>
+              <strong>{money(PLAY_PRICE)}</strong>
+            </div>
             <p>
-              Масите са в общата зала за родители и празненства. Консумацията на
-              възрастните се поръчва и заплаща на място и не е включена в
-              сумата.
+              На следващата стъпка посочете броя на децата и възрастните. Ще
+              проверим местата за цялата група.
             </p>
           </div>
-        </div>
+        ) : (
+          <div>
+            <div className="panel party-summary">
+              <h3>
+                <CakeSlice />
+                Вашият празник
+              </h3>
+              <p>
+                <CalendarDays size={18} />
+                {data.date.split("-").reverse().join(".")}
+                {data.time
+                  ? " · " + data.time + (slot ? "–" + slot.endTime : "")
+                  : ""}{" "}
+                · {data.duration} ч.
+              </p>
+              <p>
+                <UsersRound size={18} />
+                {data.kids} {Number(data.kids) === 1 ? "дете" : "деца"} ·{" "}
+                {data.adults}{" "}
+                {Number(data.adults) === 1 ? "възрастен" : "възрастни"}
+              </p>
+              {!byPhone && step > 0 && (
+                <p>
+                  Онлайн резервации от {childCount(minimum)}.{" "}
+                  {smallPartyNote(minimum)}
+                </p>
+              )}
+              {slot && step > 2 && !guestError && (
+                <p className="capacity-note" aria-live="polite">
+                  Вашата група · {guests} гости
+                </p>
+              )}
+              {!guestError &&
+                quote?.lines.map((l: Row, i: number) => (
+                  <div className="line" key={i}>
+                    {l.name} × {l.qty}
+                    <b>{money(l.sum)}</b>
+                  </div>
+                ))}
+              <h2>Общо {quote && !guestError ? money(quote.total) : "—"}</h2>
+              <p>
+                Масите са в общата зала за родители и празненства. Консумацията
+                на възрастните се поръчва и заплаща на място и не е включена в
+                сумата.
+              </p>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );

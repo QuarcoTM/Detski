@@ -1,6 +1,12 @@
 import type { Row, Rows } from "./model";
 
 export const DEFAULT_MIN_KIDS = 5;
+export const childCount = (n: number) => (n === 1 ? "1 дете" : n + " деца");
+export function smallPartyNote(minimum: number) {
+  if (minimum <= 1) return "";
+  const group = minimum === 2 ? "1 дете" : `1–${minimum - 1} деца`;
+  return `За ${group} резервирайте по телефона.`;
+}
 export const SEATS_PER_TABLE = 6;
 export const timeLabel = (minutes: number) =>
   [Math.floor(minutes / 60), minutes % 60]

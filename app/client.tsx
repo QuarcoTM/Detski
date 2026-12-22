@@ -17,10 +17,10 @@ import {
 import { Rows, Row, money, day, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/model";
 import { links, more, sections } from "../lib/routes";
 import { Brand, Home } from "./identity";
-import { Birthday, Food, Profile, Events, SameDay } from "./flows";
+import { Birthday, Food, Profile, Events, PhoneBookings } from "./flows";
 import Admin from "./admin";
 import { CallButton, CallNotice } from "./call";
-import { DEFAULT_MIN_KIDS } from "../lib/parties";
+import { childCount, DEFAULT_MIN_KIDS } from "../lib/parties";
 import { useEntrances } from "./motion";
 import { Valley } from "./valley";
 const url = (key: string) => sitePath(key === "home" ? "/" : "/" + key);
@@ -108,6 +108,7 @@ export default function Client({
       });
 
   if (route === "admin" && !pendingTitle) return <Admin rows={rows} />;
+  const minimum = s?.minKids ?? DEFAULT_MIN_KIDS;
   const current =
     route === "zone" ? "zones" : route === "birthday" ? "parties" : route;
   const link = ([key, name]: string[]) => (
@@ -299,10 +300,10 @@ export default function Client({
                     <h1>Рождени дни</h1>
                     <p>
                       Празнична маса в общата зала и време за игра с приятели.
-                      Онлайн резервации за поне {s.minKids ?? DEFAULT_MIN_KIDS} деца, от 2 до 5 часа.
+                      Резервирайте онлайн за поне {childCount(minimum)} за период от 2 до 5 часа.
                       При избор на час ще видите свободните места за цялата група.
                     </p>
-                    <SameDay phone={s.phone} />
+                    <PhoneBookings phone={s.phone} minimum={minimum} />
                     <Link className="btn" href="/birthday">
                       <CalendarDays size={19} />
                       Запази рожден ден
@@ -396,6 +397,20 @@ export default function Client({
             ) : route === "faq" ? (
               <>
                 <h1>Често задавани въпроси</h1>
+                {minimum > 1 && (
+                  <details>
+                    <summary>
+                      Може ли рожден ден с по-малко от {childCount(minimum)}?
+                      <ChevronDown />
+                    </summary>
+                    <p>
+                      Да, при свободни места. Резервирайте по телефона за
+                      действителния брой деца. Минимумът от {childCount(minimum)} важи
+                      само за онлайн резервации.
+                    </p>
+                    <CallButton phone={s.phone} />
+                  </details>
+                )}
                 {list("faq").map((r) => (
                   <details key={r.id}>
                     <summary>
