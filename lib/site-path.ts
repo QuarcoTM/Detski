@@ -8,7 +8,7 @@ export function sitePath(path: string) {
 export function imagePath(path: string) {
   if (["/play.webp", "/party.webp", "/kitchen.webp"].includes(path))
     path += "?interiors";
-  if (path === "/rooms.webp") path += "?open-slide";
+  if (path === "/2.webp") path += "?rope-bridge";
   if (!basePath || !path?.startsWith("/")) return path;
   return path.startsWith("/api/media/")
     ? endpoint + "?media=" + encodeURIComponent(path.slice(11))

@@ -131,12 +131,13 @@ function Celebration({ site, photo }: { site: Row; photo: string }) {
             <PartyPopper /> Рождени дни
           </div>
           <h2 id="party-title">
-            Празник с <span>приятели</span>
+            Кога ще <span>празнуваме?</span>
           </h2>
           <p>
-            Съберете компанията около празничната маса в общата зала. Играта е{" "}
-            {money(PLAY_PRICE)} на дете. При {REQUIRED_MENU_FROM} или повече
-            деца се добавя детско меню за всяко.
+            Изберете дата и продължителност, за да видите свободните места в
+            общата зала. Играта е {money(PLAY_PRICE)} на дете. За групи от{" "}
+            {REQUIRED_MENU_FROM} или повече деца е необходимо и детско меню за
+            всяко.
           </p>
           <p className="party-rule">
             От {site.minKids ?? DEFAULT_MIN_KIDS} деца · от 2 до 5 часа

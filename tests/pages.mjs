@@ -204,6 +204,12 @@ try {
     await p.emulateMedia({ reducedMotion: "no-preference" });
   }
   async function checkHero() {
+    assert.equal(
+      await p.locator("#party-title").innerText(),
+      "Кога ще празнуваме?",
+    );
+    assert.equal(await p.locator(".photos img[alt*='пързалка']").count(), 1);
+    assert.equal(await p.locator('img[src*="rooms.webp"]').count(), 0);
     await p
       .locator(".scene img")
       .evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
@@ -413,6 +419,14 @@ try {
     }
     if (path === "prices/")
       await p.locator(".tariff .age-link").first().waitFor();
+    if (path === "gallery/") {
+      const photos = await p
+        .locator(".photo img")
+        .evaluateAll((imgs) => imgs.map((img) => img.src));
+      assert.equal(new Set(photos).size, photos.length);
+      assert.ok(photos.some((src) => src.endsWith("/2.webp?rope-bridge")));
+      assert.ok(!photos.some((src) => src.includes("rooms.webp")));
+    }
     if (path === "menu/") {
       assert.doesNotMatch(await p.locator("main").innerText(), /палачинка/i);
       assert.equal(await p.locator('img[src*="menu8.webp"]').count(), 0);

@@ -282,7 +282,11 @@ export default function Client({
                   <img src={imagePath(z.image)} alt={z.name} />
                 </article>
                 {prices(id)}
-                {gallery(list("gallery").filter((x) => x.zone === id))}
+                {gallery(
+                  list("gallery").filter(
+                    (x) => x.zone === id && x.image !== z.image,
+                  ),
+                )}
 
                 <Link className="more" href="/zones">
                   Всички зони <ArrowRight />
@@ -373,14 +377,18 @@ export default function Client({
                 )}
                 {gallery([
                   ...list("gallery"),
-                  ...["play", "party", "kitchen", "rooms"]
-                    .filter((key) => !list("gallery").some((x) => x.id === key))
-                    .map((key, i) => ({
+                  ...Object.entries({
+                    play: "Игра",
+                    party: "Рожден ден",
+                    kitchen: "Кухня и бар",
+                  })
+                    .filter(
+                      ([key]) => !list("gallery").some((x) => x.id === key),
+                    )
+                    .map(([key, name]) => ({
                       kind: "gallery",
                       id: key,
-                      name: ["Игра", "Празник", "Кухня и бар", "Детски зони"][
-                        i
-                      ],
+                      name,
                       image: "/" + key + ".webp",
                     })),
                 ])}

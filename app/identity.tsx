@@ -115,9 +115,12 @@ export function Home({
       label: "Кухня и бар",
     },
     {
-      img: visual("rooms"),
-      alt: "Дървена къщичка с права зелена пързалка и басейн с топки",
-      label: "Детски зони",
+      img:
+        gallery.find((x) => x.id === "rooms")?.image ||
+        zones.find((z) => z.id === "z2")?.image ||
+        "/3.webp",
+      alt: "Джаги и кът за игри в зоната за големите",
+      label: "Зона 8+",
     },
   ];
   const photos = useRef<HTMLDivElement>(null);
