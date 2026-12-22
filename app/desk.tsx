@@ -44,42 +44,30 @@ import {
   LogOut,
   Menu,
   ChevronRight,
-  CalendarPlus,
   Plus,
 } from "lucide-react";
 import { Row, Rows, labels, stages, day, cost } from "../lib/model";
 import { sitePath, imagePath } from "../lib/site-path";
 
 const groups = [
-  ["Преглед", "home", "calendar"],
-  [
-    "Рецепция",
-    "visit",
-    "active",
-    "booking",
-    "birthday",
-    "card",
-    "voucher",
-    "user",
-  ],
-  ["Заведение", "order", "kitchen", "table", "item", "category"],
+  ["Всеки ден", "home", "active", "booking", "calendar", "order", "kitchen"],
+  ["Посещения и карти", "visit", "card", "voucher", "user"],
+  ["Празници и събития", "birthday", "event", "signup", "promo"],
+  ["Маси и меню", "table", "item", "category"],
   ["Склад и доставки", "stock", "movement", "recipe", "supplier"],
-  ["Финанси", "stats", "income", "expense"],
-  ["Екип", "staff", "shift"],
+  ["Пари и отчети", "stats", "income", "expense"],
+  ["Служители", "staff", "shift"],
   [
-    "Сайт и услуги",
+    "Промени по сайта",
     "site",
     "zone",
     "rate",
-    "event",
-    "signup",
     "gallery",
-    "promo",
     "holiday",
     "faq",
     "legal",
   ],
-  ["Система", "settings", "audit"],
+  ["Настройки и история", "settings", "audit"],
 ];
 const icons: Record<string, LucideIcon> = {
   home: LayoutGrid,
@@ -479,10 +467,9 @@ export function Navigation({
   };
   const shortcuts = [
     "home",
-    "visit",
+    "active",
     "booking",
     "calendar",
-    "active",
     "order",
     "kitchen",
     "table",
@@ -514,27 +501,34 @@ export function Navigation({
           </button>
         </div>
         <div className="d-scroll">
-          {groups.map(
-            ([group, ...keys]) =>
-              keys.some(can) && (
-                <section key={group}>
-                  <div>{group}</div>
-                  {keys.filter(can).map((k) => (
-                    <button
-                      data-module={k}
-                      key={k}
-                      aria-label={labels[k]}
-                      aria-current={page === k ? "page" : undefined}
-                      onClick={() => go(k)}
-                    >
-                      <Icon id={k} />
-                      {labels[k]}
-                      {!!counts[k] && <b>{counts[k]}</b>}
-                    </button>
-                  ))}
-                </section>
-              ),
-          )}
+          {groups.map(([group, ...keys], index) => {
+            const allowed = keys.filter(can);
+            if (!allowed.length) return null;
+            const links = allowed.map((k) => (
+              <button
+                data-module={k}
+                key={k}
+                aria-label={labels[k]}
+                aria-current={page === k ? "page" : undefined}
+                onClick={() => go(k)}
+              >
+                <Icon id={k} />
+                {labels[k]}
+                {!!counts[k] && <b>{counts[k]}</b>}
+              </button>
+            ));
+            return index === 0 ? (
+              <section key={group}>{links}</section>
+            ) : (
+              <details key={group} open={allowed.includes(page)}>
+                <summary>
+                  {group}
+                  <ChevronRight size={16} />
+                </summary>
+                {links}
+              </details>
+            );
+          })}
         </div>
         <div className="d-profile">
           <span>
@@ -602,16 +596,16 @@ export function Navigation({
             {(
               {
                 visit: "Прием",
-                active: "Деца",
+                active: "В центъра",
                 booking: "Заявки",
                 table: "Маси",
               } as Record<string, string>
             )[x] || labels[x]}
           </button>
         ))}
-        <button aria-label="Модули" onClick={() => toggle(true)}>
+        <button aria-label="Още" onClick={() => toggle(true)}>
           <Menu size={21} />
-          Модули
+          Още
         </button>
       </div>
     </>
@@ -620,28 +614,13 @@ export function Navigation({
 export function Actions({ desk: d }: { desk: Desk }) {
   const { page, can, add } = d,
     k = kind(page);
+  if (page === "home" || !addLabels[k] || !can(k)) return null;
   return (
     <div className="d-actions">
-      {page === "home" && can("booking") && (
-        <button className="d-button pale" onClick={() => add("booking")}>
-          <CalendarPlus size={18} />
-          Нова резервация
-        </button>
-      )}
-      {page === "home"
-        ? can("visit") && (
-            <button className="d-button" onClick={() => add("visit")}>
-              <Plus size={19} />
-              Ново посещение
-            </button>
-          )
-        : addLabels[k] &&
-          can(k) && (
-            <button className="d-button" onClick={() => add(page)}>
-              <Plus size={19} />
-              {addLabels[page] || addLabels[k]}
-            </button>
-          )}
+      <button className="d-button" onClick={() => add(page)}>
+        <Plus size={19} />
+        {addLabels[page] || addLabels[k]}
+      </button>
     </div>
   );
 }

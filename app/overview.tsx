@@ -4,7 +4,9 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  CalendarCheck,
+  CalendarPlus,
+  LogIn,
+  LogOut,
   CheckCheck,
   CircleAlert,
 } from "lucide-react";
@@ -367,37 +369,112 @@ export function Overview({
   desk: Desk;
   children: React.ReactNode;
 }) {
+  if (!d.can("booking"))
+    return (
+      <>
+        {d.can("active") && <Occupancy desk={d} />}
+        {children}
+      </>
+    );
+  const active = d.list("visit").filter((x) => !x.end);
+  const bookings = d.list("booking");
+  const waiting = bookings.filter((x) => x.status === "Нова");
+  const today = bookings
+    .filter((x) => x.date === day() && isLive(x))
+    .sort(byParty);
   return (
     <>
-      <Metrics desk={d} />
-      {d.can("booking") ? (
+      <div className="easy-start">
+        <button aria-label="Ново посещение" onClick={() => d.add("visit")}>
+          <LogIn />
+          <span>
+            Приеми дете<small>Започни ново посещение</small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button onClick={() => d.go("active")}>
+          <LogOut />
+          <span>
+            Приключи посещение
+            <small>
+              {active.length
+                ? childCount(count(active)) + " в центъра"
+                : "Няма деца в момента"}
+            </small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button aria-label="Нова резервация" onClick={() => d.add("booking")}>
+          <CalendarPlus />
+          <span>
+            Запиши рожден ден<small>Резервация по телефона</small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button onClick={() => d.go("booking", waiting.length ? "Нова" : "")}>
+          <CheckCheck />
+          <span>
+            Прегледай резервации
+            <small>
+              {waiting.length
+                ? "За потвърждение · " + waiting.length
+                : "Виж всички резервации"}
+            </small>
+          </span>
+          <ChevronRight />
+        </button>
+      </div>
+      <div className="d-box">
+        <div className="desk-line">
+          <h2>Празници днес</h2>
+          <button className="d-link" onClick={() => d.go("calendar")}>
+            Календар <ArrowRight size={16} />
+          </button>
+        </div>
+        {today.length ? (
+          today.map((r) => (
+            <button
+              className="d-agenda-row"
+              key={r.id}
+              onClick={() => d.open(r)}
+            >
+              <span>{r.time}</span>
+              <span>
+                {r.name}
+                <small>
+                  {childCount(r.kids)} · {r.adults} възр.
+                </small>
+              </span>
+              <Badge value={r.status} />
+              <ChevronRight size={16} />
+            </button>
+          ))
+        ) : (
+          <p className="d-hint">За днес няма записани рождени дни.</p>
+        )}
+      </div>
+      <details className="more-info">
+        <summary>
+          Заетост, график и задачи <ChevronRight size={18} />
+        </summary>
         <div className="d-dash">
-          <Agenda desk={d} />
           <Occupancy desk={d} />
-          {d.can("stats") ? (
-            <Turnover desk={d} />
-          ) : (
-            <div className="d-box">
-              <h2>
-                <CalendarCheck /> Активни посещения
-              </h2>
-              {children}
-            </div>
-          )}
+          <Agenda desk={d} />
           <div className="d-box d-todo">
-            <h2>
-              <CheckCheck size={21} />
-              За внимание
-            </h2>
+            <h2>За внимание</h2>
             <Alerts desk={d} />
             {d.can("site") && <Checklist desk={d} />}
           </div>
         </div>
-      ) : (
-        <>
-          {d.can("active") && <Occupancy desk={d} />}
-          {children}
-        </>
+      </details>
+      {d.can("stats") && (
+        <details className="more-info">
+          <summary>
+            Оборот и статистика <ChevronRight size={18} />
+          </summary>
+          <Metrics desk={d} />
+          <Turnover desk={d} />
+        </details>
       )}
     </>
   );

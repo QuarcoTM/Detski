@@ -55,6 +55,8 @@ try {
     for (let i = 0; i < (await buttons.count()); i++) {
       const b = buttons.nth(i),
         name = await b.getAttribute("aria-label");
+      if (!(await b.isVisible()))
+        await b.locator("..").locator("summary").click();
       await b.click();
       await p
         .getByRole("heading", { name, exact: true })

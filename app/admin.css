@@ -853,10 +853,9 @@
 }
 .d-entry {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1.35fr) minmax(0, 1fr) minmax(
-      0,
-      0.68fr
-    ) minmax(115px, 0.55fr) 18px;
+  grid-template-columns:
+    42px minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.68fr)
+    minmax(115px, 0.55fr) 18px;
   gap: 14px;
   align-items: center;
   text-align: left;
@@ -1646,5 +1645,132 @@ body:has(.d-nav.opened) {
   }
   .d-actions .d-button svg {
     display: none;
+  }
+}
+.d-scroll details {
+  border-top: 1px solid #ffffff19;
+}
+.d-scroll summary,
+.more-info summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 46px;
+  padding: 8px 12px;
+  gap: 6px;
+  list-style: none;
+}
+.d-scroll summary::-webkit-details-marker,
+.more-info summary::-webkit-details-marker {
+  display: none;
+}
+.d-scroll details[open] summary svg,
+.more-info[open] summary svg {
+  transform: rotate(90deg);
+}
+.d-scroll summary:hover {
+  background: #ffffff12;
+  border-radius: 10px;
+}
+.d-scroll details button {
+  padding-left: 19px;
+}
+.desk .d-actions {
+  flex-shrink: 0;
+}
+.easy-start {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.easy-start button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  background: white;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  padding: 24px;
+  font:
+    850 21px/1.3 "Nunito Variable",
+    sans-serif;
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.easy-start button:hover {
+  border-color: #80aa97;
+  box-shadow: 0 6px 20px #2545360c;
+}
+.easy-start button > svg:first-child {
+  box-sizing: content-box;
+  padding: 16px;
+  background: #d9f2e3;
+  color: #22674c;
+  border-radius: 16px;
+}
+.easy-start button:nth-child(2) > svg:first-child {
+  background: #ffe5d6;
+  color: #994b28;
+}
+.easy-start button:nth-child(3) > svg:first-child {
+  background: #deedff;
+  color: #365b86;
+}
+.easy-start button:nth-child(4) > svg:first-child {
+  background: #ffefb9;
+  color: #875816;
+}
+.easy-start button > svg:last-child {
+  margin-left: auto;
+  color: var(--mute);
+  width: 18px;
+}
+.desk .easy-start small {
+  font-size: 14px;
+  margin-top: 4px;
+}
+.more-info {
+  border-top: 1px solid #dfe6e2;
+}
+.more-info summary {
+  padding: 10px 0;
+  font-size: 16px;
+}
+.more-info[open] > div {
+  margin-top: 12px;
+}
+@media (max-width: 1150px) {
+  .easy-start button {
+    padding: 18px;
+    gap: 12px;
+    font-size: 18px;
+  }
+}
+@media (max-width: 749px) {
+  .easy-start {
+    grid-template-columns: 100%;
+    gap: 10px;
+  }
+  .easy-start button {
+    padding: 14px;
+    font-size: 17px;
+    border-radius: 15px;
+  }
+  .easy-start button > svg:first-child {
+    padding: 11px;
+    width: 21px;
+    height: 21px;
+    border-radius: 12px;
+  }
+  .desk .easy-start small {
+    font-size: 13px;
+    margin-top: 2px;
+  }
+  .desk .d-heading {
+    align-items: stretch;
   }
 }

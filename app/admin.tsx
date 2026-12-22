@@ -363,7 +363,16 @@ function Editor({
             {bool.includes(key) ? (
               <input type="checkbox" name={key} defaultChecked={!!value} />
             ) : null}
-            {title}
+            {k === "visit"
+              ? (
+                  {
+                    name: "Име или номер на гривна",
+                    count: "Брой деца",
+                    code: "Абонаментна карта (по желание)",
+                    start: "Час на пристигане",
+                  } as Record<string, string>
+                )[key] || title
+              : title}
             {choices ? (
               <select
                 key={key === "rate" ? zone : key}
@@ -939,7 +948,21 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                 </span>
               )}
             </div>
-            <p>{displayDate(day(), true)}</p>
+            <p>
+              {(
+                {
+                  active:
+                    "Избери посещение, за да видиш сумата и да го приключиш.",
+                  booking:
+                    "Избери резервация, за да я потвърдиш, промениш или откажеш.",
+                  calendar:
+                    "Избери ден и час, за да видиш свободните места и заетите маси.",
+                  visit: "Тук са текущите и приключените посещения.",
+                  order: "Избери поръчка, за да промениш статуса ѝ.",
+                  item: "Избери продукт, за да промениш цената или наличността.",
+                } as Record<string, string>
+              )[current] || displayDate(day(), true)}
+            </p>
           </div>
           <Actions desk={d} />
         </div>

@@ -11,7 +11,6 @@ import {
   Menu,
   MapPin,
   Mail,
-  LockKeyhole,
   X,
 } from "lucide-react";
 import { Rows, Row, money, day, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/model";
@@ -559,10 +558,6 @@ export default function Client({
               </a>
             ))}
             <button onClick={() => consent(true)}>Бисквитки</button>
-            <Link href="/admin">
-              <LockKeyhole size={14} />
-              Екип
-            </Link>
           </div>
           {s.sample && (
             <small>Цените, работното време и изображенията са примерни.</small>

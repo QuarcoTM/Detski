@@ -132,8 +132,11 @@ try {
   const close = () =>
     dialog.getByRole("button", { name: "Затвори", exact: true }).click();
   const go = async (k) => {
-    if (p.viewportSize().width < 980) await button("Модули").click();
-    await p.locator('[data-module="' + k + '"]').click();
+    if (p.viewportSize().width < 980) await button("Още").click();
+    const b = p.locator('[data-module="' + k + '"]');
+    if (!(await b.isVisible()))
+      await b.locator("..").locator("summary").click();
+    await b.click();
     await p
       .getByRole("heading", { name: labels[k], exact: true })
       .first()
