@@ -20,7 +20,7 @@ await build({
   external: ["node:*"],
   define: { "process.env": "centerEnv" },
   banner: {
-    js: `const centerEnv={SUPABASE_URL:Deno.env.get('SUPABASE_URL'),SUPABASE_PUBLISHABLE_KEY:Deno.env.get('SUPABASE_ANON_KEY'),SITE_URL:'https://quarcotm.github.io/Detski',DATABASE_URL:'edge',DETSKI_OWNER_HASH:'${createHash("sha256").update(process.env.OWNER_EMAIL.toLowerCase()).digest("hex")}'};`,
+    js: `const centerEnv={RESEND_API_KEY:Deno.env.get('DETSKI_RESEND_API_KEY'),MAIL_FROM:Deno.env.get('DETSKI_MAIL_FROM'),SUPABASE_URL:Deno.env.get('SUPABASE_URL'),SUPABASE_PUBLISHABLE_KEY:Deno.env.get('SUPABASE_ANON_KEY'),SITE_URL:'https://quarcotm.github.io/Detski',DATABASE_URL:'edge',DETSKI_OWNER_HASH:'${createHash("sha256").update(process.env.OWNER_EMAIL.toLowerCase()).digest("hex")}'};`,
   },
   plugins: [
     {

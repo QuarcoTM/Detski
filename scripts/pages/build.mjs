@@ -56,7 +56,7 @@ const routes = {
   "legal/l2": "Правила за посещение",
   "legal/l3": "Условия за резервации",
 };
-const { prerender, landingRows } = (await import("../../.data-build/home.cjs"))
+const { prerender, landingRows, renderMissing } = (await import("../../.data-build/home.cjs"))
   .default;
 const result = await build({
   ...sharedOptions,
@@ -109,7 +109,7 @@ for (const [route, title] of Object.entries(routes)) {
 }
 writeFileSync(
   out + "/404.html",
-  '<!doctype html><html lang="bg"><meta charset="utf-8"><title>Страницата не е намерена</title><a href="/Detski/">Към началото</a></html>',
+  `<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>404 · Страницата не е намерена | Детски център Кюстендил</title><link rel="icon" href="${base}/public/bear.svg"><link rel="stylesheet" href="${base}/web-assets/fonts.css"><link rel="stylesheet" href="${base}/web-assets/${cssName}"></head><body>${renderMissing()}</body></html>`,
 );
 
 writeFileSync(

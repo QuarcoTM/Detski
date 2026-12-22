@@ -1,6 +1,8 @@
 import { DEFAULT_MIN_KIDS } from "./parties";
-import { exposed, Rows } from "./model";
-export function catalog(rows: Rows) {
+import { exposed, Rows, PLAY_PRICE } from "./model";
+export function catalog(rows: Rows, mailEnabled = false) {
+  const settings = rows.find((x) => x.kind === "settings");
+  const rates = rows.filter((x) => x.kind === "rate" && !x.hidden);
   return rows
     .filter(
       (r) =>
@@ -15,14 +17,22 @@ export function catalog(rows: Rows) {
       if (r.kind === "site")
         return {
           ...r,
-          minKids:
-            rows.find((x) => x.kind === "settings")?.minKids ??
-            DEFAULT_MIN_KIDS,
+          mailEnabled,
+          open: settings?.open,
+          close: settings?.close,
+          partyPrice: settings?.partyPrice ?? PLAY_PRICE,
+          minKids: settings?.minKids ?? DEFAULT_MIN_KIDS,
         };
       if (r.kind !== "zone") return r;
       const v = rows.filter(
         (x) => x.kind === "visit" && x.zone === r.id && !x.end,
       );
-      return v.length ? { ...r, used: v.reduce((a, b) => a + b.count, 0) } : r;
+      const prices = rates.filter((x) => x.zone === r.id).map((x) => x.price);
+      return {
+        ...r,
+        entryPrice: prices.length ? Math.min(...prices) : undefined,
+        multipleRates: prices.length > 1,
+        ...(v.length ? { used: v.reduce((a, b) => a + b.count, 0) } : {}),
+      };
     });
 }

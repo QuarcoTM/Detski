@@ -403,3 +403,134 @@ test("RLS and foreign key constraints", async () => {
     [],
   );
 });
+
+test("Sofia opening hours, inclusive opening, exclusive closing, holidays and temporary closure", async () => {
+  const { opening } = await import("../lib/hours");
+  const site = { kind: "site", id: "site", open: 10, close: 20 };
+  const holiday = {
+    kind: "holiday",
+    id: "h",
+    date: "2026-07-12",
+    open: 12,
+    close: 14,
+  };
+  const at = new Date("2026-07-12T07:00:00Z");
+  assert.ok(opening(site, [], at)?.open);
+  assert.equal(
+    opening(site, [], new Date("2026-07-12T17:00:00Z"))?.open,
+    false,
+  );
+  assert.equal(opening(site, [holiday], at)?.open, false);
+  assert.equal(opening(site, [{ ...holiday, hidden: true }], at)?.open, true);
+  assert.equal(
+    opening(site, [{ ...holiday, closed: true }], at)?.label,
+    "Днес е почивен ден",
+  );
+  assert.equal(opening({ ...site, closed: true }, [], at)?.open, false);
+});
+test("private invitations, validation, calendar at capacity, changes, removal and no deposit", async () => {
+  const b = {
+    date: "2099-06-05",
+    duration: 2,
+    time: "10:00",
+    kids: 5,
+    adults: 1,
+    name: "Guest",
+    phone: "123456789",
+    email: "guest@example.test",
+    total: 10,
+    invitation: { name: "Лили", age: "7" },
+  };
+  const book = (data = {}) =>
+    dispatch({ ...b, request: randomUUID(), action: "book", ...data });
+  const dates = async (data = {}) =>
+    (await dispatch({ ...b, action: "month", date: "2099-06-01", ...data }))
+      .dates;
+  await add("holiday", { date: b.date, open: 10, close: 12 });
+  await add("holiday", { date: "2099-06-06", closed: true });
+  assert.equal((await dates())[b.date], "free");
+  assert.equal((await dates())["2099-06-06"], "closed");
+  assert.equal((await dates())["2099-06-30"], "free");
+  assert.equal(Object.keys(await dates()).length, 30);
+  await assert.rejects(dates({ byPhone: true }));
+  for (const invitation of [
+    { name: " ", age: 5 },
+    { name: "<svg>", age: 6 },
+    { name: "Ники", age: 0 },
+    { name: "Ники", age: 19 },
+    { name: "Ники", age: 3.1 },
+    { name: "Ники", age: true },
+    { name: "Ники", age: 3, dob: "x" },
+  ])
+    await assert.rejects(book({ invitation }));
+  const first = await book();
+  const secret = first.secret;
+  assert.deepEqual(first.invitation, { name: "Лили", age: 7 });
+  const admin = (await records()).find((r: any) => r.id === first.id);
+  for (const key of ["secret", "invitation", "request"])
+    assert.ok(!(key in admin));
+  assert.equal((await dates())[b.date], "free");
+  const second = await book({ invitation: undefined });
+  assert.equal((await dates())[b.date], "full");
+  assert.equal((await dates({ secret }))[b.date], "free");
+  await assert.rejects(book());
+  await dispatch({ action: "cancel", secret: second.secret });
+  assert.equal((await dates())[b.date], "free");
+  const updated = await book({ secret, invitation: { name: "Лили", age: 8 } });
+  assert.equal(updated.invitation.age, 8);
+  await owner("manage", {
+    id: first.id,
+    status: "Потвърдена",
+    tables: 1,
+    private: true,
+  });
+  assert.equal((await dates())[b.date], "full");
+  const track = () => dispatch({ action: "track", secret });
+  assert.equal((await track()).invitation.age, 8);
+  assert.equal((await track()).payable, false);
+  await assert.rejects(dispatch({ action: "deposit", secret }));
+  await owner("manage", { id: first.id, status: "Приключена", tables: 1 });
+  assert.equal((await track()).invitation, undefined);
+  const cancelled = await book();
+  await dispatch({ action: "cancel", secret: cancelled.secret });
+  assert.equal(
+    (await dispatch({ action: "track", secret: cancelled.secret })).invitation,
+    undefined,
+  );
+});
+test("configured party price, cents, tariff snapshots, sibling discount and revenue", async () => {
+  const all = await records();
+  const settings = all.find((r: any) => r.kind === "settings"),
+    rate = all.find((r: any) => r.id === "r1");
+  await assert.rejects(add("settings", { ...settings, partyPrice: 2.333 }));
+  try {
+    await add("settings", { ...settings, partyPrice: 3.25, discount: 20 });
+    const data = { date: "2099-08-03", duration: 2, kids: 5, adults: 1 };
+    assert.equal((await dispatch({ ...data, action: "slots" })).total, 16.25);
+    await assert.rejects(
+      dispatch({ ...data, action: "book", time: "10:00", total: 10 }),
+      /Цените/,
+    );
+    await add("rate", { ...rate, price: 5, fee: 2 });
+    const v = await add("visit", {
+      name: "Price test",
+      zone: "z1",
+      count: 2,
+      rate: "r1",
+      start: now(),
+    });
+    await add("rate", rate);
+    await owner("finish", v);
+    const updated = await records();
+    assert.equal(updated.find((r: any) => r.id === v.id).total, 9);
+    assert.ok(
+      updated.some(
+        (r: any) =>
+          r.kind === "income" && r.price === 9 && r.name === "Price test",
+      ),
+    );
+  } finally {
+    await add("settings", settings);
+    await add("rate", rate);
+  }
+});

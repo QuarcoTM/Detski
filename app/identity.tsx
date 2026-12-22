@@ -88,10 +88,12 @@ function Flight() {
 export function Home({
   site,
   gallery,
+  holidays,
   zones,
 }: {
   site: Row;
   gallery: Rows;
+  holidays: Rows;
   zones: Rows;
 }) {
   const [index, show] = useState(0);
@@ -301,7 +303,7 @@ export function Home({
           </a>
         ))}
       </section>
-      <Visit site={site} zones={zones} visual={visual} />
+      <Visit site={site} holidays={holidays} zones={zones} visual={visual} />
     </div>
   );
 }

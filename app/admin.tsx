@@ -155,7 +155,9 @@ function Finance({ rows }: { rows: Rows }) {
             {l}
           </button>
         ))}
-        <button onClick={csv}>CSV</button>
+        <button disabled={!from || !to || from > to} onClick={csv}>
+          CSV
+        </button>
       </div>
       <div className="grid2">
         <label>
@@ -171,6 +173,9 @@ function Finance({ rows }: { rows: Rows }) {
           <input type="date" value={to} onChange={(e) => end(e.target.value)} />
         </label>
       </div>
+      {(!from || !to || from > to) && (
+        <p role="alert">Изберете начална дата преди или на крайната дата.</p>
+      )}
       <h3>
         Оборот {money(sum("income"))} · Разходи {money(sum("expense"))} ·
         Резултат {money(sum("income") - sum("expense"))}
@@ -318,7 +323,9 @@ function Editor({
                           : "text"
                 }
                 step={numeric.includes(key) ? "any" : undefined}
-                required={key === "name"}
+                required={
+                  key === "name" || key === "partyPrice" || key === "price"
+                }
               />
             )}
             {key === "code" && k === "visit" && (
@@ -449,7 +456,28 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
   const active = list("booking").filter(
     (x) => x.date === date && !["Отказана", "Приключена"].includes(x.status),
   );
-  const hours = list("holiday").find((r) => r.date === date) || settings;
+  const hours =
+    list("holiday").find((r) => r.date === date && !r.hidden) || settings;
+  const site = list("site")[0];
+  const pendingLaunch =
+    site && access.includes("site")
+      ? [
+          !site.phone && "Телефон за обаждания и резервации за днес",
+          !site.address && "Адрес за картата и поканите",
+          !site.email && "Публичен имейл за контакт",
+          !pub.find((x) => x.kind === "site")?.mailEnabled &&
+            "Подател и ключ за имейли за резервациите",
+          list("zone").some((x) => !x.hidden && !x.confirmed) &&
+            "Потвърждение на оборудването",
+          list("item").some(
+            (x) => !x.hidden && (!x.allergy || /предстои/i.test(x.allergy)),
+          ) && "Алергени за продуктите",
+          list("legal").some((x) => /проект за правен преглед/i.test(x.text)) &&
+            "Правен преглед на условията",
+          site.sample &&
+            "Проверка на снимки, цени, работно време и капацитет преди изключване на примерния режим",
+        ].filter(Boolean)
+      : [];
   return (
     <div className="admin">
       <aside className={mobile ? "visibleSide" : ""}>
@@ -500,7 +528,8 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                           : x === "order"
                             ? r.stage < 5
                             : x === "booking"
-                              ? r.date >= day() && r.status !== "Отказана"
+                              ? r.date >= day() &&
+                                ["Нова", "Потвърдена"].includes(r.status)
                               : true,
                       ).length
                     }{" "}
@@ -508,6 +537,18 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                   </div>
                 ))}
             </div>
+            {pendingLaunch.length > 0 && (
+              <details className="panel">
+                <summary>
+                  Преди отваряне · {pendingLaunch.length} за проверка
+                </summary>
+                <ul className="list-disc pl-5">
+                  {pendingLaunch.map((text) => (
+                    <li key={String(text)}>{text}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {list("stock")
               .filter((x) => x.qty <= x.min || (x.date && x.date <= day()))
               .map((r) => (

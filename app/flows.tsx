@@ -13,6 +13,12 @@ import {
   PLAY_PRICE,
   REQUIRED_MENU_FROM,
 } from "../lib/model";
+import {
+  BirthdayInvitation,
+  InvitationFields,
+  PrivateLink,
+} from "./invitation";
+import { now } from "../lib/model";
 import QRCode from "qrcode";
 import { childCount, DEFAULT_MIN_KIDS, smallPartyNote } from "../lib/parties";
 import { PartyMeals } from "./party-meals";
@@ -83,7 +89,9 @@ function Calendar({
   month,
   browse,
   choose,
+  dates,
 }: {
+  dates?: Record<string, string>;
   min: string;
   value: string;
   month: string;
@@ -133,7 +141,17 @@ function Calendar({
             <button
               type="button"
               key={d}
-              disabled={d < min}
+              disabled={
+                d < min || dates?.[d] === "full" || dates?.[d] === "closed"
+              }
+              data-state={dates?.[d]}
+              title={
+                dates?.[d] === "full"
+                  ? "Няма свободен час"
+                  : dates?.[d] === "closed"
+                    ? "Почивен ден"
+                    : undefined
+              }
               data-date={d}
               aria-pressed={d === value}
               style={{ gridColumnStart: i ? undefined : first + 1 }}
@@ -144,6 +162,18 @@ function Calendar({
           );
         })}
       </div>
+      {dates && (
+        <div className="calendar-key">
+          <span>Свободно</span>
+          <span>Заето</span>
+          <span>Почивен ден</span>
+        </div>
+      )}
+      {dates?.[value] && dates[value] !== "free" && value.startsWith(month) && (
+        <p role="status">
+          Изберете друг ден. Няма свободни часове на тази дата.
+        </p>
+      )}
       {!value.startsWith(month) && <p role="status">Изберете ден от месеца.</p>}
     </div>
   );
@@ -278,7 +308,7 @@ export function Birthday({
   useEffect(() => {
     if (previousStep.current !== step && heading.current) {
       heading.current.focus({ preventScroll: true });
-      if (heading.current.getBoundingClientRect().top < 24)
+      if (heading.current.getBoundingClientRect().top < 74)
         heading.current.scrollIntoView({ block: "start" });
     }
     previousStep.current = step;
@@ -369,6 +399,77 @@ export function Birthday({
       window.removeEventListener("focus", refresh);
     };
   }, [step, search, record, guestError, data.date, min, payload, message]);
+  const [calendar, setCalendar] = useState<{
+    key: string;
+    dates: Record<string, string>;
+  }>();
+  const monthQuery = JSON.stringify({
+    date: displayedMonth + "-01",
+    duration: 2,
+    kids: minimum,
+    adults: 1,
+    byPhone,
+    secret: data.secret,
+  });
+  useEffect(() => {
+    if (step !== 0 || record || search) return;
+    let active = true;
+    async function refresh() {
+      if (document.hidden) return;
+      try {
+        const { dates } = await api("month", JSON.parse(monthQuery));
+        if (active) setCalendar({ key: monthQuery, dates });
+      } catch {
+        if (active) setCalendar(undefined);
+      }
+    }
+    void refresh();
+    const timer = setInterval(refresh, 45000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [monthQuery, step, record, search]);
+  const dates = calendar?.key === monthQuery ? calendar.dates : undefined;
+  const invite = data.invitation;
+  const inviteError =
+    invite &&
+    (!/^[\p{L}][\p{L}\p{M}’' -]*$/u.test(invite.name.trim()) ||
+      !/^([1-9]|1[0-8])$/.test(String(invite.age)));
+  const trackedSecret = record?.secret;
+  const trackedStatus = record?.status;
+  useEffect(() => {
+    if (!trackedSecret || !["Нова", "Потвърдена"].includes(trackedStatus))
+      return;
+    let active = true;
+    async function refresh() {
+      if (document.hidden) return;
+      try {
+        const result = await api("track", { secret: trackedSecret });
+        if (active)
+          show((current) =>
+            current?.status === trackedStatus &&
+            current?.secret === trackedSecret
+              ? result
+              : current,
+          );
+      } catch {
+        if (active) message("Статусът не се обнови. Проверете връзката си.");
+      }
+    }
+    const timer = setInterval(refresh, 45000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [trackedSecret, trackedStatus, message]);
+  useEffect(() => {
+    if (trackedSecret) document.querySelector<HTMLElement>(".receipt")?.focus();
+  }, [trackedSecret]);
   const steps = [
     "Дата",
     "Избери час",
@@ -377,13 +478,31 @@ export function Birthday({
     "Контакти",
     "Преглед",
   ];
-  if (record)
+  if (record) {
+    const active = ["Нова", "Потвърдена"].includes(record.status);
+    const editable =
+      active && !record.paid && !record.checkout && record.deadline > now();
     return (
-      <div className="panel">
+      <div className="panel receipt" tabIndex={-1}>
+        <div className="visit-kicker">
+          <CakeSlice /> № {record.id}
+        </div>
         <h2>Резервация · {record.status}</h2>
-        <p>№ {record.id}</p>
+        <p>
+          {record.status === "Нова"
+            ? "Получихме заявката ви. Очаквайте потвърждение от екипа. Запазете личния линк, за да проверявате статуса."
+            : record.status === "Потвърдена"
+              ? "Очакваме ви за празника!"
+              : record.status === "Отказана"
+                ? "Резервацията е отменена."
+                : "Благодарим за посещението!"}
+        </p>
+        {record.status === "Нова" && record.invitation && (
+          <p>Поканата ще се появи тук след потвърждение.</p>
+        )}
         <h3>
-          {record.date} · {record.time} · {money(record.total)}
+          {record.date.split("-").reverse().join(".")} · {record.time} ·{" "}
+          {money(record.total)}
         </h3>
         <p>
           {record.kids} деца и {record.adults} възрастни · {record.duration} ч.
@@ -393,58 +512,56 @@ export function Birthday({
             {l.name} × {l.qty}
           </p>
         ))}
-        <p>Запазете личния код за проследяване и промени. Не го споделяйте.</p>
-        <code>{record.secret}</code>
-        <p>Срок за промени до {record.deadline.replace("T", " ")}</p>
+        {record.invitation && record.status === "Потвърдена" && (
+          <BirthdayInvitation record={record} site={site} />
+        )}
+        {active && <PrivateLink secret={record.secret} />}
+        {editable ? (
+          <p>Промени до {record.deadline.replace("T", " ")}</p>
+        ) : (
+          active && (
+            <div className="same-day">
+              За промени се свържете с нас.
+              <CallButton phone={phone} />
+            </div>
+          )
+        )}
         <div className="chips">
-          {["Нова", "Потвърдена"].includes(record.status) &&
-            !record.paid &&
-            !record.checkout && (
-              <>
-                <button
-                  onClick={() => {
-                    set({ ...record, request: crypto.randomUUID() });
-                    show(undefined);
-                    lookup(false);
-                    next(0);
-                  }}
-                >
-                  Промени
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    confirm("Да откажем ли резервацията?") &&
-                    run(async () =>
-                      show(await api("cancel", { secret: record.secret })),
-                    )
-                  }
-                >
-                  Откажи
-                </button>
-              </>
-            )}
-          {record.payable && !record.paid && record.status === "Потвърдена" && (
-            <button
-              onClick={() =>
-                run(async () =>
-                  location.assign(
-                    (await api("deposit", { secret: record.secret })).url,
-                  ),
-                )
-              }
-            >
-              Плати капаро
-            </button>
+          {editable && (
+            <>
+              <button
+                onClick={() => {
+                  set({ ...record, request: crypto.randomUUID() });
+                  browse("");
+                  message("");
+                  show(undefined);
+                  lookup(false);
+                  next(0);
+                }}
+              >
+                Промени
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  confirm("Да откажем ли резервацията?") &&
+                  run(async () =>
+                    show(await api("cancel", { secret: record.secret })),
+                  )
+                }
+              >
+                Откажи
+              </button>
+            </>
           )}
         </div>
-        {record.paid && <p>Платено капаро · {money(record.paid)}</p>}
         {notice}
         <Link className="more" href="/birthday">
           Нова заявка
         </Link>
       </div>
     );
+  }
   if (search)
     return (
       <form
@@ -506,7 +623,30 @@ export function Birthday({
           </Link>
         )}
       </div>
-      <div className="grid2">
+      <ol className="booking-path" aria-label="Стъпки на резервацията">
+        {["Дата", "Час", "Гости", "Меню", "Данни", "Преглед"].map((item, i) => (
+          <li key={item} aria-current={i === step ? "step" : undefined}>
+            <button
+              type="button"
+              disabled={i >= step || busy}
+              onClick={() => next(i)}
+            >
+              <span>{i + 1}</span>
+              {item}
+            </button>
+          </li>
+        ))}
+      </ol>
+      {!byPhone && (
+        <div className="mobile-total" aria-live="polite">
+          <span>
+            {step < 5 ? "До момента" : "Общо"} ·{" "}
+            {childCount(Number(data.kids) || 0)}
+          </span>
+          <b>{quote && !guestError ? money(quote.total) : "—"}</b>
+        </div>
+      )}
+      <div className="grid2 booking-layout">
         <div
           className={
             step === 1
@@ -516,14 +656,9 @@ export function Birthday({
                 : "panel"
           }
         >
-          <small>
+          <small className="sr-only">
             Стъпка {step + 1} от {steps.length}
           </small>
-          <progress
-            className="w-full accent-green-800"
-            max={steps.length}
-            value={step + 1}
-          />
           <h2 tabIndex={-1} ref={heading} className="party-step">
             {steps[step]}
           </h2>
@@ -538,6 +673,7 @@ export function Birthday({
                 </>
               )}
               <Calendar
+                dates={dates}
                 key={min}
                 min={min}
                 value={data.date}
@@ -687,7 +823,7 @@ export function Birthday({
               {input("kids", "Брой деца", "number")}
               <p>
                 {byPhone ? "По телефона" : "Онлайн"} от {childCount(minimum)} ·{" "}
-                {money(PLAY_PRICE)} на дете
+                {money(site?.partyPrice ?? PLAY_PRICE)} на дете
               </p>
               {smallParty && (
                 <div className="same-day" role="alert">
@@ -697,6 +833,12 @@ export function Birthday({
               )}
               {input("adults", "Брой възрастни", "number")}
               <p>Храната и напитките за възрастни се поръчват на място.</p>
+              {!byPhone && (
+                <InvitationFields
+                  value={invite}
+                  change={(invitation) => edit({ invitation })}
+                />
+              )}
               {guestError && !smallParty && (
                 <p className="notice" role="alert">
                   {guestError}
@@ -727,14 +869,23 @@ export function Birthday({
                 украса уточнете предварително с нас.
               </p>
               {input("code", "Промокод (по избор)")}
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!data.reminder}
-                  onChange={(e) => edit({ reminder: e.target.checked })}
-                />
-                Искам напомняне по имейл
-              </label>
+              {site?.mailEnabled ? (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!data.reminder}
+                    onChange={(e) => edit({ reminder: e.target.checked })}
+                  />
+                  Искам напомняне по имейл
+                </label>
+              ) : (
+                !byPhone && (
+                  <p>
+                    След изпращане запазете личния линк. Проследяването е
+                    достъпно на сайта без имейл.
+                  </p>
+                )
+              )}
             </>
           ) : (
             <>
@@ -742,6 +893,22 @@ export function Birthday({
                 {data.name} · {data.email} · {data.phone}
               </p>
               <p>{data.note}</p>
+              {data.secret && (
+                <p>
+                  Променената заявка ще изисква ново потвърждение. Ако вече сте
+                  изпратили покана, уведомете гостите за промените.
+                </p>
+              )}
+              {invite && (
+                <p>
+                  Покана за {invite.name} · {invite.age} г.
+                </p>
+              )}
+              <p>
+                {data.date.split("-").reverse().join(".")} · {data.time}–
+                {slot?.endTime} ч. · {guests} гости
+              </p>
+              {quote && <h3>Общо {money(quote.total)}</h3>}
               <p>
                 Заявката подлежи на потвърждение. Промени и отказ до{" "}
                 {quote?.notice} часа предварително.
@@ -770,12 +937,18 @@ export function Birthday({
               disabled={
                 busy ||
                 data.date < min ||
-                (step === 0 && !data.date.startsWith(displayedMonth)) ||
+                (step === 0 &&
+                  (!data.date.startsWith(displayedMonth) ||
+                    ["full", "closed"].includes(dates?.[data.date] || ""))) ||
                 (step === 3 && menuMissing) ||
                 (step > 0 && (!quote || !valid))
               }
               className="btn yellow"
               onClick={() => {
+                if (step === 2 && inviteError)
+                  return message(
+                    "Въведете малко име с букви и възраст от 1 до 18 години.",
+                  );
                 if (
                   step === 4 &&
                   (!data.name ||
@@ -848,7 +1021,7 @@ export function Birthday({
             </p>
             <div className="line">
               <span>Игра на дете</span>
-              <strong>{money(PLAY_PRICE)}</strong>
+              <strong>{money(site?.partyPrice ?? PLAY_PRICE)}</strong>
             </div>
             <p>
               На следващата стъпка посочете броя на децата и възрастните. Ще
@@ -1103,18 +1276,125 @@ export function Events({ rows, compact }: { rows: Rows; compact?: boolean }) {
     </>
   );
 }
+const recoveryKey = "detski.recovery";
 export function Profile() {
   const router = useRouter();
   const [p, set] = useState<any>(),
+    [reset, setReset] = useState<{ code: string; verifier: string }>(),
+    [forgot, requestReset] = useState(false),
     [reg, toggle] = useState(false),
     { run, notice, busy, set: msg } = useTask();
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const code = params.get("code");
+    if (code || params.has("error") || location.hash.includes("error=")) {
+      history.replaceState(history.state, "", location.pathname);
+      try {
+        const saved = JSON.parse(localStorage.getItem(recoveryKey) || "null");
+        if (!code || !saved?.verifier || saved.expires < Date.now()) {
+          localStorage.removeItem(recoveryKey);
+          throw Error();
+        }
+        setReset({ code, verifier: saved.verifier });
+      } catch {
+        msg(
+          "Линкът е изтекъл или е от друг браузър. Поискайте нов линк и го отворете в същия браузър.",
+        );
+      }
+    }
     api("profile")
       .then(set)
       .catch((e) => msg(e.message));
   }, [msg]);
   if (!p) return notice || <p>Зареждане…</p>;
   const u = p.current;
+  if (reset || forgot)
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = Object.fromEntries(new FormData(e.currentTarget));
+          run(async () => {
+            if (reset) {
+              if (data.password !== data.repeat)
+                throw Error("Паролите не съвпадат.");
+              const result = await api("recover", {
+                ...reset,
+                password: data.password,
+              });
+              localStorage.removeItem(recoveryKey);
+              sessionStorage.removeItem("detski.session");
+              setReset(undefined);
+              requestReset(false);
+              set({});
+              return result;
+            }
+            const result = await api("forgot", { email: data.email });
+            localStorage.setItem(
+              recoveryKey,
+              JSON.stringify({
+                verifier: result.verifier,
+                expires: Date.now() + 3600000,
+              }),
+            );
+            return {
+              message:
+                "Ако има профил с този имейл, проверете пощата си и отворете най-новия линк в същия браузър.",
+            };
+          });
+        }}
+      >
+        <h2>{reset ? "Нова парола" : "Забравена парола"}</h2>
+        <p>
+          Профилът е общ с Nesti. Промяната на паролата важи и за двете услуги.
+        </p>
+        {reset ? (
+          <>
+            <label>
+              Нова парола · поне 10 знака
+              <input
+                type="password"
+                minLength={10}
+                maxLength={128}
+                autoComplete="new-password"
+                name="password"
+                required
+              />
+            </label>
+            <label>
+              Повторете паролата
+              <input
+                type="password"
+                autoComplete="new-password"
+                name="repeat"
+                required
+              />
+            </label>
+          </>
+        ) : (
+          <label>
+            Имейл на профила
+            <input type="email" name="email" autoComplete="email" required />
+          </label>
+        )}
+        <div className="chips">
+          <button disabled={busy}>
+            {reset ? "Запази паролата" : "Поискай линк"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              requestReset(false);
+              setReset(undefined);
+              msg("");
+            }}
+          >
+            Назад
+          </button>
+        </div>
+        {notice}
+      </form>
+    );
   if (!u)
     return (
       <form
@@ -1147,6 +1427,18 @@ export function Profile() {
             {reg ? "Към вход" : "Регистрация"}
           </button>
         </div>
+        {!reg && (
+          <button
+            type="button"
+            className="more"
+            onClick={() => {
+              requestReset(true);
+              msg("");
+            }}
+          >
+            Забравена парола?
+          </button>
+        )}
         {notice}
       </form>
     );

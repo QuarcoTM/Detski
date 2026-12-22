@@ -9,7 +9,8 @@ import {
   Shapes,
   Ticket,
 } from "lucide-react";
-import { money, PLAY_PRICE, Row, Rows } from "../lib/model";
+import {OpenNow} from "./open-now";
+import { money, Row, Rows } from "../lib/model";
 import { childCount, DEFAULT_MIN_KIDS, smallPartyNote } from "../lib/parties";
 import { imagePath, sitePath } from "../lib/site-path";
 
@@ -92,7 +93,7 @@ function ZoneFinder({ zones, sample }: { zones: Rows; sample: boolean }) {
           </a>
           <a className="visit-text" href={sitePath("/prices")}>
             <Ticket />
-            {sample ? "Примерна цена" : "Вход"} · {money(PLAY_PRICE)} на дете
+            {zone.entryPrice==null?"Цени":(sample ? "Примерна цена" : "Вход")+" · "+(zone.multipleRates?"от ":"")+money(zone.entryPrice)+" на дете"}
           </a>
         </div>
       </div>
@@ -181,11 +182,13 @@ function Invitation({ site }: { site: Row }) {
 }
 
 export function Visit({
+  holidays,
   site,
   zones,
   visual,
 }: {
   site: Row;
+  holidays: Rows;
   zones: Rows;
   visual: (id: string) => string;
 }) {
@@ -229,6 +232,7 @@ export function Visit({
           </h2>
           <p>{site.hall}</p>
           <div className="visit-hours">
+            <OpenNow site={site} holidays={holidays}/>
             {site.hours && (
               <a href={sitePath("/contacts")}>
                 <Clock3 />

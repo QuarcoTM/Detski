@@ -17,6 +17,7 @@ import {
 import { Rows, Row, money, day, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/model";
 import { links, more, sections } from "../lib/routes";
 import { Brand, Home } from "./identity";
+import {OpenNow} from "./open-now";
 import { Birthday, Food, Profile, Events, PhoneBookings } from "./flows";
 import Admin from "./admin";
 import { CallButton, CallNotice } from "./call";
@@ -98,11 +99,11 @@ export default function Client({
             )}
             <div>
               <b>
-                Свободна игра
+                {r.name}
               </b>
-              <p>Еднократна такса на дете за посещение</p>
+              <p>{r.fee ? r.minutes+" мин. на дете, после "+money(r.fee)+" за всеки започнати "+r.step+" мин." : "Еднократна такса на дете за посещение"}</p>
             </div>
-            <strong>{money(PLAY_PRICE)}</strong>
+            <strong>{money(r.price)}</strong>
           </div>
         );
       });
@@ -181,7 +182,7 @@ export default function Client({
             <h1>{pendingTitle}</h1>
           </div>
         ) : route === "home" ? (
-          <Home site={s} gallery={list("gallery")} zones={list("zone")} />
+          <Home site={s} holidays={list("holiday")} gallery={list("gallery")} zones={list("zone")} />
         ) : (
           <div className={"wrap sub page-" + route}>
             {s.sample &&
@@ -312,9 +313,10 @@ export default function Client({
                   <img src={image("party")} alt="Украсена празнична маса с балони" />
                 </section>
                 <div className="panel package">
-                  <h2>{money(PLAY_PRICE)} на дете</h2>
+                  <h2>{money(s.partyPrice ?? PLAY_PRICE)} на дете</h2>
                   <p>Ползване на подходящата зона за игра. Не се начислява фиксирана такса за рожден ден. За придружителите е предвидено място в общата зала.</p>
                   <p>Храна и напитки за възрастните се поръчват от менюто на място. Можете да организирате собствен аниматор. За украса уточнете предварително с нас.</p>
+                  <p>По желание ще получите персонална дигитална покана след потвърждение на резервацията.</p>
                   <p>При {REQUIRED_MENU_FROM} или повече деца се избира детско меню за всяко дете. При по-малка група менюто е по избор.</p>
                   <Link className="btn" href="/birthday">Запази рожден ден</Link>
                 </div>
@@ -444,8 +446,9 @@ export default function Client({
                   <article>
                     <Clock />
                     <h2>Работно време</h2>
-                    {s.hours}
-                    {list("holiday").map((x) => (
+                    <OpenNow site={s} holidays={list("holiday")}/>
+                    <p>{s.sample?"Примерно · ":""}{s.hours}</p>
+                    {list("holiday").filter(r=>r.date>=day()).sort((a,b)=>a.date.localeCompare(b.date)).map((x) => (
                       <p key={x.id}>
                         {x.date} ·{" "}
                         {x.closed
@@ -539,6 +542,7 @@ export default function Client({
                     : (s.sample ? "Примерно · " : "") + s.hours}
                 </Link>
               )}
+              <OpenNow site={s} holidays={list("holiday")}/>
               <Link className="contact-link" href="/contacts">
                 Контакти и работно време
                 <ArrowRight size={17} />

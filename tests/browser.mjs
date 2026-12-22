@@ -62,8 +62,8 @@ try {
         .waitFor({ timeout: 3000 });
       console.log(name);
     }
-    await p.goto(origin + "/birthday");
-    await p.locator("input[type=month]").fill("2099-04");
+    await p.goto(origin + "/birthday?date=2099-04-12&duration=2");
+    await p.locator(".chosen-date").click();
     await p.getByRole("button", { name: "12", exact: true }).click();
     const advance = () =>
       p.getByRole("button", { name: "Продължи" }).click({ timeout: 4000 });

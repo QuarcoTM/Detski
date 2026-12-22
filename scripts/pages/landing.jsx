@@ -15,3 +15,6 @@ export function prerender(path, title) {
     />,
   );
 }
+
+import Missing from "../../app/not-found";
+export const renderMissing=()=>renderToString(<Missing/>);

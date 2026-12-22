@@ -4,7 +4,7 @@ import { transact } from "../lib/db";
 import { exposed } from "../lib/model";
 import Client from "./client";
 import { notFound, redirect } from "next/navigation";
-import { identity } from "../lib/service";
+import { identity, mailEnabled } from "../lib/service";
 export const dynamic = "force-dynamic";
 const titles: Record<string, string> = {
   ...sections,
@@ -61,7 +61,7 @@ export default async function Page({ params }: Args) {
   if (!Object.hasOwn(titles, route) || rest.length) notFound();
   if (route === "admin" && !(await identity())?.role)
     redirect("/profile?admin=1");
-  const rows = await transact(async ({ rows }) => catalog(rows), false, [
+  const rows = await transact(async ({ rows }) => catalog(rows, mailEnabled()), false, [
     ...exposed,
     "settings",
     "visit",

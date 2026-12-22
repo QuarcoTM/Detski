@@ -105,6 +105,7 @@ export const fields: Record<string, Record<string, string>> = {
     tables: "Брой маси",
     reserve: "Места за свободни посетители",
     parallel: "Празненства едновременно",
+    partyPrice: "Цена за игра на дете при рожден ден (€)",
     minKids: "Минимум деца за онлайн резервация",
     prep: "Подготовка (мин)",
     clean: "Почистване (мин)",
@@ -112,7 +113,6 @@ export const fields: Record<string, Record<string, string>> = {
     close: "Край (час)",
     notice: "Промени до (часа преди)",
     discount: "Отстъпка след първо дете %",
-    deposit: "Капаро €",
     points: "Точки за евро",
   },
   zone: {
@@ -213,7 +213,7 @@ export const fields: Record<string, Record<string, string>> = {
   shift: { staff: "Служител", start: "Начало", end: "Край" },
 };
 export const numeric =
-  "capacity tables reserve parallel minKids prep clean open close notice discount deposit points minutes price step fee child order balance count qty min".split(
+  "capacity tables reserve parallel minKids partyPrice prep clean open close notice discount deposit points minutes price step fee child order balance count qty min".split(
     " ",
   );
 export const bool =

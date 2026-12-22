@@ -1,6 +1,7 @@
 import { startTransition } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
+import Missing from "../../app/not-found";
 import Client from "../../app/client";
 import { api } from "../../app/flows";
 import { basePath, sitePath, endpoint } from "../../lib/site-path";
@@ -27,12 +28,8 @@ function renderPage() {
     ["zone", "legal"].includes(route) &&
     !catalog.some((x) => x.kind === route && x.id === id)
   ) {
-    root.render(
-      <main className="wrap sub">
-        <h2>Страницата не е налична.</h2>
-        <a href={sitePath("/")}>Начало</a>
-      </main>,
-    );
+    if(!root)root=createRoot(mount);
+    root.render(<Missing/>);
     return;
   }
   const view = (

@@ -1,4 +1,12 @@
-import { dispatch, login, limit, Problem, deliver } from "../../../lib/service";
+import {
+  dispatch,
+  login,
+  limit,
+  Problem,
+  deliver,
+  mailEnabled,
+  maintenance,
+} from "../../../lib/service";
 import { catalog } from "../../../lib/catalog";
 import { exposed, rights } from "../../../lib/model";
 import { transact } from "./db";
@@ -14,7 +22,11 @@ const headers = {
 };
 const json = (data, status = 200) => Response.json(data, { headers, status });
 const list = () =>
-  transact(async ({ rows }) => catalog(rows), false, [...exposed, "visit", "settings"]);
+  transact(async ({ rows }) => catalog(rows, mailEnabled()), false, [
+    ...exposed,
+    "visit",
+    "settings",
+  ]);
 async function media(name: string, body?: ArrayBuffer) {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   return fetch(
@@ -34,6 +46,13 @@ Deno.serve(async (req) => {
   try {
     if (req.method === "OPTIONS") return new Response(null, { headers });
     const url = new URL(req.url);
+    if (req.method === "POST" && url.search === "?maintenance") {
+      const secret = Deno.env.get("DETSKI_CRON_SECRET");
+      if (!secret || req.headers.get("x-detski-cron") !== secret)
+        return json({}, 403);
+      await maintenance();
+      return json({ ok: true });
+    }
     if (req.method === "GET") {
       if (url.search === "?catalog") {
         const ip =
@@ -87,7 +106,7 @@ Deno.serve(async (req) => {
     const raw = await req.text();
     if (raw.length > 32000) return json({}, 400);
     const a = JSON.parse(raw);
-    const auth = ["register", "login"].includes(a.action);
+    const auth = ["register", "login", "forgot", "recover"].includes(a.action);
     const cat = auth
       ? "auth"
       : ["book", "signup", "order"].includes(a.action)
