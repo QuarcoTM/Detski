@@ -1,5 +1,6 @@
 "use client";
 import {
+  bookingLookupCode,
   phoneIssue,
   contactErrors,
   invitationErrors,
@@ -266,7 +267,7 @@ function TrackForm({ show }: { show: (r: Row) => void }) {
   const digits = code.replace(/\s/g, "");
   const invalidCode = legacy
     ? !/^[a-f0-9]{48}$/.test(digits)
-    : !/^\d{6}$/.test(digits);
+    : !bookingLookupCode(code);
   const problem = legacy ? undefined : phoneIssue(phone.trim());
   return (
     <form
@@ -287,11 +288,12 @@ function TrackForm({ show }: { show: (r: Row) => void }) {
           const record = legacy
             ? await api("track", { secret: digits })
             : await api("lookup", { personalCode: digits, phone });
-          history.replaceState(
-            history.state,
-            "",
-            sitePath("/track#" + record.secret),
-          );
+          if (record.secret)
+            history.replaceState(
+              history.state,
+              "",
+              sitePath("/track#" + record.secret),
+            );
           show(record);
         });
       }}
@@ -299,13 +301,14 @@ function TrackForm({ show }: { show: (r: Row) => void }) {
       <h2>Проследяване</h2>
       <RequiredHint />
       <label htmlFor="personal-code">
-        {legacy ? "Стар личен код" : "Личен код"}
+        {legacy ? "Стар личен код" : "Код на резервацията"}
         <input
           id="personal-code"
           autoComplete="off"
-          inputMode={legacy ? "text" : "numeric"}
+          autoCapitalize="characters"
+          spellCheck={false}
           value={code}
-          placeholder={legacy ? "" : "000 000"}
+          placeholder={legacy ? "" : "DK-0001"}
           required
           aria-invalid={submitted && invalidCode}
           aria-describedby={
@@ -321,11 +324,15 @@ function TrackForm({ show }: { show: (r: Row) => void }) {
         <p id="lookup-code-error" className="field-issue" role="alert">
           {legacy
             ? "Поставете целия стар код."
-            : "Въведете шестцифрения личен код."}
+            : "Въведете код като DK-0001 или стар шестцифрен код."}
         </p>
       )}
       {!legacy && (
         <>
+          <small>
+            Може да въведете само цифрите, например 0001. Приемаме и старите
+            шестцифрени кодове.
+          </small>
           <label htmlFor="lookup-phone">
             Телефон от резервацията
             <input
@@ -366,7 +373,7 @@ function TrackForm({ show }: { show: (r: Row) => void }) {
           message("");
         }}
       >
-        {legacy ? "Към шестцифрения код" : "Имам стар дълъг код"}
+        {legacy ? "Към кода на резервацията" : "Имам стар дълъг код"}
       </button>
     </form>
   );
@@ -378,7 +385,7 @@ export function Birthday({
 }: {
   rows: Rows;
   track: boolean;
-  reception?: () => void;
+  reception?: (code: string) => void;
 }) {
   const byPhone = !!reception;
   const [today, setToday] = useState(() => day());
@@ -623,6 +630,27 @@ export function Birthday({
     "Контакти",
     "Преглед",
   ];
+  if (record?.limited)
+    return (
+      <div className="panel receipt">
+        <h2>Резервация · {record.status}</h2>
+        <PrivateLink code={record.personalCode} />
+        <p>
+          За подробности, промени и покана отворете личния линк, който получихте
+          при изпращането на заявката. Ако сте резервирали през профила си, ще я
+          откриете и там.
+        </p>
+        <div className="chips">
+          <Link className="btn" href="/profile">
+            Моят профил
+          </Link>
+          <button className="chip" onClick={() => show(undefined)}>
+            Друга проверка
+          </button>
+          <CallButton phone={phone} />
+        </div>
+      </div>
+    );
   if (record) {
     const active = ["Нова", "Потвърдена"].includes(record.status);
     const editable =
@@ -630,12 +658,12 @@ export function Birthday({
     return (
       <div className="panel receipt" tabIndex={-1}>
         <div className="visit-kicker">
-          <CakeSlice /> № {record.id.slice(0, 8).toUpperCase()}
+          <CakeSlice /> Рожден ден
         </div>
         <h2>Резервация · {record.status}</h2>
         <p>
           {record.status === "Нова"
-            ? "Получихме заявката ви. Очаквайте потвърждение от екипа. Запазете личния си код за проследяване."
+            ? "Получихме заявката ви. Очаквайте потвърждение от екипа. Запазете кода и личния линк."
             : record.status === "Потвърдена"
               ? "Очакваме ви за празника!"
               : record.status === "Отказана"
@@ -1172,7 +1200,7 @@ export function Birthday({
                       total: quote.total,
                     });
                     if (reception) {
-                      reception();
+                      reception(r.personalCode);
                       return;
                     }
                     show(r);
@@ -1663,6 +1691,7 @@ export function Profile() {
         .filter((r: Row) => r.kind === "booking" && r.date >= day())
         .map((r: Row) => (
           <p key={r.id}>
+            {r.bookingCode && r.bookingCode + " · "}
             {r.date} · Резервацията е със статус „{r.status}“.
           </p>
         ))}
@@ -1676,6 +1705,7 @@ export function Profile() {
           <div className="panel" key={r.id}>
             {r.kind === "booking" ? (
               <a href={sitePath("/track#" + r.secret)}>
+                {r.bookingCode && r.bookingCode + " · "}
                 {r.date >= day() ? "Предстояща" : "Минала"} · {r.date} ·{" "}
                 {r.status} →
               </a>

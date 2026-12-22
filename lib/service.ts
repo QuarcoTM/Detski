@@ -1,4 +1,5 @@
 import {
+  bookingLookupCode,
   contactErrors,
   invitationErrors,
   phoneKey,
@@ -56,33 +57,14 @@ const auth = () =>
 const id = () => randomUUID(),
   token = () => randomBytes(24).toString("hex"),
   hash = (s: string) => createHash("sha256").update(s).digest("hex");
-// A short reference for manual lookup only. The unguessable link token
-// remains the sole credential for booking edits, cancellation and refresh.
-function personalCode(secret: string) {
-  const part = hash("detski-lookup:" + secret).slice(0, 12);
+// Keep the six-digit references issued before sequential numbering.
+function personalCode(row: Row) {
+  if (row.bookingCode) return row.bookingCode as string;
+  const part = hash("detski-lookup:" + row.secret).slice(0, 12);
   return String(100000 + (Number.parseInt(part, 16) % 900000));
 }
 function privateBooking(row: Row) {
-  return { ...row, personalCode: personalCode(row.secret) };
-}
-function bookingSecret(rows: Rows, phone: string, existing?: Row) {
-  const used = new Set(
-    rows
-      .filter(
-        (r) => r.id !== existing?.id && phoneKey(r.phone) === phoneKey(phone),
-      )
-      .map((r) => personalCode(r.secret)),
-  );
-  if (existing) {
-    check(
-      !used.has(personalCode(existing.secret)),
-      "За промяна на този телефон се свържете с екипа.",
-    );
-    return existing.secret;
-  }
-  let secret = token();
-  while (used.has(personalCode(secret))) secret = token();
-  return secret;
+  return { ...row, personalCode: personalCode(row) };
 }
 export class Problem extends Error {}
 function check(ok: unknown, msg = "Проверете въведените данни."): asserts ok {
@@ -423,15 +405,12 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
     const phone = typeof a.phone === "string" ? a.phone.trim() : "";
     const issue = phoneIssue(phone);
     if (issue) throw new Problem(issue);
-    lookupCode =
-      typeof a.personalCode === "string"
-        ? a.personalCode.replace(/\s/g, "")
-        : "";
-    check(/^\d{6}$/.test(lookupCode), "Въведете шестцифрения личен код.");
+    lookupCode = bookingLookupCode(a.personalCode);
+    check(lookupCode, "Въведете код като DK-0001 или стар шестцифрен код.");
     lookupPhone = phoneKey(phone);
     await limit("booking-lookup:" + lookupPhone + ":", 5, 15);
   }
-  return transact(
+  const result = await transact(
     async ({ rows, save, remove }) => {
       const all = (k: string) => rows.filter((r) => r.kind === k);
       const get = (k: string, i: string) => {
@@ -615,14 +594,22 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
       if (action === "lookup") {
         const matches = all("booking").filter(
           (r) =>
-            phoneKey(r.phone) === lookupPhone &&
-            personalCode(r.secret) === lookupCode,
+            phoneKey(r.phone) === lookupPhone && personalCode(r) === lookupCode,
         );
         check(
           matches.length === 1,
           "Кодът и телефонът не съвпадат. Проверете ги или използвайте личния линк.",
         );
-        return privateBooking(matches[0]);
+        const booking = matches[0];
+        // An enumerable DK reference and a phone number are not proof of
+        // ownership. Only the private link or the signed-in owner can manage it.
+        if (!booking.bookingCode || (current && booking.owner === current.id))
+          return privateBooking(booking);
+        return {
+          limited: true,
+          personalCode: booking.bookingCode,
+          status: booking.status,
+        };
       }
       if (action === "track")
         return {
@@ -812,7 +799,8 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           attempt: old?.attempt || 0,
           kind: "booking",
           id: old?.id || id(),
-          secret: bookingSecret(all("booking"), a.phone, old),
+          secret: old?.secret || token(),
+          bookingCode: old?.bookingCode,
           owner: phoneBooking ? undefined : old ? old.owner : current?.id,
           byPhone: phoneBooking || old?.byPhone === true,
           created: now(),
@@ -1123,10 +1111,18 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         ]
       : action === "profile"
         ? ["user", "staff", "session", "card", "signup", "booking"]
-        : action === "track" || action === "lookup"
-          ? ["booking"]
-          : undefined,
+        : action === "lookup" && sid
+          ? ["booking", "user", "staff", "session"]
+          : action === "track" || action === "lookup"
+            ? ["booking"]
+            : undefined,
   );
+  // The legacy snapshot gateway returns only an acknowledgement after commit.
+  // Read back the database-issued code through the existing private link.
+  if (action === "book" && viaGateway() && !a.secret) {
+    return dispatch({ action: "track", secret: (result as Row).secret }, sid);
+  }
+  return result;
 }
 export async function deliver() {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !env.SITE_URL) return;
@@ -1160,10 +1156,8 @@ export async function deliver() {
           " " +
           b.time +
           " · № " +
-          b.id.slice(0, 8).toUpperCase() +
-          "\nЛичен код за проследяване · " +
-          personalCode(b.secret) +
-          "\nИзползвайте кода с телефона от резервацията или отворете личния линк.\n" +
+          personalCode(b) +
+          "\nЗа статус въведете кода и телефона от резервацията. За промени и покана пазете личния линк.\n" +
           env.SITE_URL +
           "/track/#" +
           b.secret,

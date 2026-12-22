@@ -207,7 +207,7 @@ try {
     const short = record.personalCode;
     const visibleCode = p.locator(".personal-code");
     await visibleCode.waitFor();
-    assert.match(await visibleCode.innerText(), /^\d{3} \d{3}$/);
+    assert.match(await visibleCode.innerText(), /^DK-\d{4,}$/);
     assert.equal((await visibleCode.innerText()).replace(" ", ""), short);
     await shot("copy" + width);
     await p.getByRole("button", { name: "Копирай кода" }).click();
@@ -222,11 +222,16 @@ try {
     await p.goto(origin + "track/");
     await p
       .locator("#personal-code")
-      .fill(short.slice(0, 3) + " " + short.slice(3));
+      .fill(width === 320 ? short.slice(3) : short);
     await p.locator("#lookup-phone").fill("088 123 4567");
     await p.getByRole("button", { name: "Провери" }).click();
     await visibleCode.waitFor();
-    assert.equal(new URL(p.url()).hash, "#" + secret);
+    assert.equal(new URL(p.url()).hash, "");
+    assert.equal(await visibleCode.innerText(), short);
+    assert.equal(await p.getByText("Копирай линка").count(), 0);
+    assert.equal(await p.getByText("Промени", { exact: true }).count(), 0);
+    await fit();
+    await shot("limited" + width);
     await dispatch(
       {
         action: "manage",
@@ -237,6 +242,7 @@ try {
       },
       "test-session",
     );
+    await p.goto(origin + "track/#" + secret);
     await p.reload();
     const image = p.locator(".invitation-preview img");
     await image.waitFor();

@@ -574,9 +574,9 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                     <Birthday
                       rows={pub}
                       track={false}
-                      reception={() => {
+                      reception={(code) => {
                         setPhoneEntry(false);
-                        msg("Телефонната резервация е записана.");
+                        msg("Телефонната резервация е записана · " + code);
                         api("admin")
                           .then(set)
                           .catch((e) => msg(e.message));
@@ -671,7 +671,10 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                   );
                 return (
                   <div key={r.id} className="panel">
-                    <h3>{r.name || r.tableName || r.date || labels[k]}</h3>
+                    <h3>
+                      {r.bookingCode && r.bookingCode + " · "}
+                      {r.name || r.tableName || r.date || labels[k]}
+                    </h3>
                     {Object.entries(r)
                       .filter(
                         ([a, b]) =>
@@ -703,7 +706,9 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                               : String(b)}
                         </p>
                       ))}
-                    {["user", "card", "booking"].includes(k) && (
+                    {(k === "user" ||
+                      k === "card" ||
+                      (k === "booking" && !r.bookingCode)) && (
                       <small>ID · {r.id}</small>
                     )}
                     {k === "card" && <QR value={r.id} />}

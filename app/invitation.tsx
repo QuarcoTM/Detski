@@ -304,12 +304,13 @@ export function PrivateLink({
   secret,
   code,
 }: {
-  secret: string;
+  secret?: string;
   code: string;
 }) {
   const [copied, mark] = useState<"code" | "link">();
   const [manual, show] = useState<{ value: string; label: string }>();
   async function copy(kind: "code" | "link") {
+    if (kind === "link" && !secret) return;
     const value =
       kind === "code"
         ? code
@@ -327,14 +328,18 @@ export function PrivateLink({
     <section className="tracking-copy" aria-label="Личен достъп">
       {code && (
         <>
-          <h3>Личен код</h3>
-          <output className="personal-code" aria-label="Личен код">
-            {code.slice(0, 3)} {code.slice(3)}
+          <h3>Код на резервацията</h3>
+          <output className="personal-code" aria-label="Код на резервацията">
+            {code.startsWith("DK-")
+              ? code
+              : code.slice(0, 3) + " " + code.slice(3)}
           </output>
-          <p>
-            За проследяване въведете кода и телефона от резервацията или
-            отворете личния линк. Пазете ги само за себе си.
-          </p>
+          {secret && (
+            <p>
+              С кода и телефона проверявате статуса. Запазете личния линк за
+              поканата, промени и отказ. Не го споделяйте с гостите.
+            </p>
+          )}
         </>
       )}
       <div className="copy-options">
@@ -344,10 +349,12 @@ export function PrivateLink({
             Копирай кода
           </button>
         )}
-        <button type="button" className="chip" onClick={() => copy("link")}>
-          {copied === "link" ? <Check size={17} /> : <LinkIcon size={17} />}{" "}
-          Копирай линка
-        </button>
+        {secret && (
+          <button type="button" className="chip" onClick={() => copy("link")}>
+            {copied === "link" ? <Check size={17} /> : <LinkIcon size={17} />}{" "}
+            Копирай линка
+          </button>
+        )}
       </div>
       <div role="status">
         {copied && (

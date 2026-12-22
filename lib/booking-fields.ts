@@ -87,3 +87,13 @@ export function invitationErrors(invite?: Invitation) {
     issues.age = "Въведете навършваната възраст като цяло число от 1 до 18.";
   return issues;
 }
+
+// A bare six-digit input is a legacy code. The explicit DK prefix always
+// selects the new series, including after DK-99999.
+export function bookingLookupCode(value: unknown) {
+  if (typeof value !== "string") return "";
+  const compact = value.replace(/\s/g, "").toUpperCase();
+  if (/^\d{6}$/.test(compact)) return compact;
+  const digits = /^(?:DK-?)?(\d{1,19})$/.exec(compact)?.[1]?.replace(/^0+/, "");
+  return digits ? "DK-" + digits.padStart(4, "0") : "";
+}

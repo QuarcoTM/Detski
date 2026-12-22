@@ -99,6 +99,7 @@ test("same-day bookings are available only to authorised phone staff", async (t)
     "s2",
   );
   assert.equal(booked.owner, undefined);
+  assert.equal(booked.personalCode, "DK-0001");
   assert.equal(booked.byPhone, true);
   await assert.rejects(
     dispatch({ ...data, action: "book", secret: booked.secret }),
@@ -127,6 +128,7 @@ test("reception can book four children by phone and charge for exactly four", as
   await assert.rejects(dispatch(data), /5 деца/);
   const booking = await dispatch({ ...data, byPhone: true }, "s2");
   assert.equal(booking.byPhone, true);
+  assert.equal(booking.personalCode, "DK-0002");
   assert.equal(booking.kids, 4);
   assert.equal(booking.seats, 6);
   assert.equal(booking.lines[0].qty, 4);
@@ -230,7 +232,14 @@ test("concurrent bookings, DB trigger, edits and cancellation", async () => {
   const req = () => dispatch({ ...b, request: randomUUID() });
   const result = await Promise.allSettled([req(), req(), req()]);
   assert.equal(result.filter((x) => x.status === "fulfilled").length, 2);
-  const r = (result[0] as PromiseFulfilledResult<any>).value;
+  const committed = result.flatMap((x) =>
+    x.status === "fulfilled" ? [x.value] : [],
+  );
+  const codes = committed
+    .map((r) => Number(r.personalCode.slice(3)))
+    .sort((a, b) => a - b);
+  assert.equal(codes[1], codes[0] + 1);
+  const r = committed[0];
   await assert.rejects(
     transact(async ({ save }) =>
       save({ ...r, id: randomUUID(), request: randomUUID() }),
@@ -596,7 +605,7 @@ test("Bulgarian and international phone formats and reception email exception", 
   }
 });
 
-test("six-digit code plus matching phone, old links, attempts, edit and privacy", async () => {
+test("sequential code and phone, private links, attempts, edit and privacy", async () => {
   const b = {
     action: "book",
     date: "2099-10-24",
@@ -610,15 +619,25 @@ test("six-digit code plus matching phone, old links, attempts, edit and privacy"
     phone: "+359 89 123 0000",
     request: randomUUID(),
   };
-  const first = await dispatch(b);
-  assert.match(first.personalCode, /^[1-9]\d{5}$/);
+  const first = await dispatch(
+    { ...b, bookingCode: "DK-9999", personalCode: "DK-7777" },
+    "s0",
+  );
+  assert.match(first.personalCode, /^DK-\d{4}$/);
+  assert.notEqual(first.personalCode, "DK-9999");
+  assert.notEqual(first.personalCode, "DK-7777");
+  await assert.rejects(dispatch({ ...b, time: "15:00" }), /duplicate/);
   const second = await dispatch({
     ...b,
     request: randomUUID(),
     phone: "0891230000",
   });
-  assert.notEqual(first.personalCode, second.personalCode);
+  assert.equal(
+    Number(second.personalCode.slice(3)),
+    Number(first.personalCode.slice(3)) + 1,
+  );
   const saved = (await records()).find((r: any) => r.id === first.id);
+  assert.equal(saved.bookingCode, first.personalCode);
   assert.equal(saved.personalCode, undefined);
   assert.equal(saved.secret, undefined);
   const secret = first.secret;
@@ -637,25 +656,37 @@ test("six-digit code plus matching phone, old links, attempts, edit and privacy"
       ...data,
     });
   await assert.rejects(lookup({ phone: "" }), /телефон/);
-  await assert.rejects(lookup({ personalCode: "123" }), /шестцифрения/);
+  await assert.rejects(lookup({ personalCode: "DK-X" }), /DK-0001/);
   await assert.rejects(lookup({ phone: "0891230099" }), /не съвпадат/);
   await assert.rejects(
     dispatch({ action: "cancel", secret: first.personalCode }),
     /Невалиден/,
   );
-  const pretty =
-    first.personalCode.slice(0, 3) + " " + first.personalCode.slice(3);
-  assert.equal((await lookup({ personalCode: pretty })).id, first.id);
-  assert.equal(
-    (
-      await lookup({
-        phone: "00359 89 123 0000",
-        personalCode: second.personalCode,
-      })
-    ).id,
-    second.id,
+  const limited = await lookup({
+    personalCode: first.personalCode.toLowerCase(),
+  });
+  assert.deepEqual(limited, {
+    limited: true,
+    personalCode: first.personalCode,
+    status: "Нова",
+  });
+  const own = await dispatch(
+    {
+      action: "lookup",
+      personalCode: first.personalCode.slice(3),
+      phone: b.phone,
+    },
+    "s0",
   );
-  for (let i = 0; i < 3; i++)
+  assert.equal(own.secret, secret);
+  assert.deepEqual(
+    await lookup({
+      phone: "00359 89 123 0000",
+      personalCode: second.personalCode,
+    }),
+    { limited: true, personalCode: second.personalCode, status: "Нова" },
+  );
+  for (let i = 0; i < 2; i++)
     await assert.rejects(lookup({ personalCode: "000000" }), /не съвпадат/);
   await assert.rejects(lookup({ phone: b.phone }), /Твърде много/);
   assert.equal(
@@ -664,4 +695,50 @@ test("six-digit code plus matching phone, old links, attempts, edit and privacy"
   );
   for (const entry of [first, second])
     await dispatch({ action: "cancel", secret: entry.secret });
+});
+
+test("cancellation, resaving, rollback and DK-9999 rollover", async () => {
+  const b = {
+    action: "book",
+    date: "2099-12-24",
+    time: "11:00",
+    duration: 2,
+    kids: 5,
+    adults: 1,
+    total: 10,
+    name: "Мария Иванова",
+    email: "guest@example.test",
+    phone: "088 100 0000",
+  };
+  const booked = await dispatch({ ...b, request: randomUUID() });
+  const cancelled = await dispatch({ action: "cancel", secret: booked.secret });
+  assert.equal(cancelled.personalCode, booked.personalCode);
+  await assert.rejects(
+    transact(async ({ q, save }) => {
+      await q(
+        "update center.version set last_booking_number=9998 where singleton",
+      );
+      for (const expected of ["DK-9999", "DK-10000"]) {
+        const tmp = {
+          ...cancelled,
+          id: randomUUID(),
+          request: randomUUID(),
+          bookingCode: "DK-1234",
+        };
+        await save(tmp);
+        assert.equal(tmp.bookingCode, expected);
+        tmp.bookingCode = "DK-4321";
+        await save(tmp);
+        assert.equal(tmp.bookingCode, expected);
+      }
+      throw Error("rollback-number-test");
+    }),
+    /rollback-number-test/,
+  );
+  const next = await dispatch({ ...b, request: randomUUID() });
+  assert.equal(
+    Number(next.personalCode.slice(3)),
+    Number(booked.personalCode.slice(3)) + 1,
+  );
+  await dispatch({ action: "cancel", secret: next.secret });
 });

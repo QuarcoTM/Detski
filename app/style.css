@@ -3046,7 +3046,9 @@ article .call svg {
   letter-spacing:.075em;
   font-variant-numeric:tabular-nums;
   user-select:all;
-  white-space:nowrap;
+  white-space:normal;
+  max-width:100%;
+  overflow-wrap:anywhere;
 }
 .copy-options {display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .copy-options .chip {
@@ -3055,7 +3057,7 @@ article .call svg {
 }
 .tracking-copy [role=status] p {margin:10px 0 0;color:var(--ink);font-weight:780}
 .track-form {margin:auto}
-.track-form input[inputmode=numeric] {letter-spacing:.13em;font-weight:800;font-size:22px}
+.track-form #personal-code {letter-spacing:.13em;font-weight:800;font-size:22px}
 .track-form .more {font-size:15px}
 @media (max-width:540px) {
   .copy-options>* {width:100%;margin:0;justify-content:center}

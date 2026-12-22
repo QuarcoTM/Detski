@@ -56,12 +56,17 @@ export function table(kind: string) {
   return "center." + name;
 }
 export async function put(q: Run, r: Row) {
-  await q(
+  const result = await q(
     "insert into " +
       table(r.kind) +
-      " as t(id,kind,data) values($1,$2,$3::text::jsonb) on conflict(id) do update set data=excluded.data where t.kind=excluded.kind",
+      " as t(id,kind,data) values($1,$2,$3::text::jsonb) on conflict(id) do update set data=excluded.data where t.kind=excluded.kind" +
+      (r.kind === "booking" ? " returning data->>'bookingCode' as code" : ""),
     [r.id, r.kind, JSON.stringify(r)],
   );
+  if (r.kind === "booking") {
+    if (result[0]?.code) r.bookingCode = result[0].code;
+    else delete r.bookingCode;
+  }
 }
 export async function transact<T>(
   fn: (a: {
