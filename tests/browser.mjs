@@ -51,10 +51,10 @@ try {
     await p.getByRole("heading", { name: "Табло" }).waitFor({ timeout: 8000 });
     console.log("admin ok");
     await p.setViewportSize({ width: 1366, height: 840 });
-    const buttons = p.locator("aside button");
+    const buttons = p.locator("[data-module]");
     for (let i = 0; i < (await buttons.count()); i++) {
       const b = buttons.nth(i),
-        name = await b.innerText();
+        name = await b.getAttribute("aria-label");
       await b.click();
       await p
         .getByRole("heading", { name, exact: true })

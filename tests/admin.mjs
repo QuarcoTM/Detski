@@ -1,0 +1,224 @@
+// Exercise the Pages build and real server actions without touching a remote site or database.
+import { chromium, webkit } from "playwright";
+import { dispatch } from "../lib/service.ts";
+import { transact } from "../lib/db.ts";
+import { catalog } from "../lib/catalog.ts";
+import { seed } from "../lib/seed.ts";
+import { rights, roles, labels, tomorrow } from "../lib/model.ts";
+import { randomUUID, createHash } from "node:crypto";
+import assert from "node:assert/strict";
+assert.ok(
+  !process.env.DATABASE_URL &&
+    !process.env.CENTER_GATEWAY_KEY &&
+    !process.env.RESEND_API_KEY,
+);
+process.env.DATA_PATH = "memory://";
+process.env.OWNER_EMAIL = "owner@example.test";
+await transact(async ({ save }) => {
+  for (const [i, role] of roles.entries()) {
+    await save({
+      kind: "user",
+      id: "u" + i,
+      email: i ? "staff" + i + "@example.test" : process.env.OWNER_EMAIL,
+    });
+    await save({
+      kind: "session",
+      owner: "u" + i,
+      id: createHash("sha256")
+        .update("s" + i)
+        .digest("hex"),
+      until: Date.now() + 600000,
+    });
+    if (i)
+      await save({
+        kind: "staff",
+        id: "st" + i,
+        owner: "u" + i,
+        role,
+        name: "Екип " + i,
+      });
+  }
+});
+const records = async () => (await dispatch({ action: "admin" }, "s0")).records;
+const table = await dispatch(
+  {
+    action: "save",
+    kind: "table",
+    data: { name: "Маса 1", capacity: 6, active: true },
+  },
+  "s0",
+);
+const { token, pin } = (await records()).find((r) => r.id === table.id);
+await dispatch({
+  action: "order",
+  token,
+  pin,
+  total: 12,
+  cart: { i1: 2 },
+  request: randomUUID(),
+});
+await dispatch(
+  {
+    action: "book",
+    name: "Тестова резервация",
+    phone: "0881234567",
+    byPhone: true,
+    date: tomorrow(),
+    time: "11:00",
+    duration: 2,
+    kids: 4,
+    adults: 2,
+    total: 8,
+    request: randomUUID(),
+  },
+  "s2",
+);
+const origin = "https://quarcotm.github.io/Detski/";
+const browser = process.env.WEBKIT
+  ? await webkit.launch({ executablePath: process.env.WEBKIT })
+  : await chromium.launch({
+      executablePath: process.env.CHROME || "/usr/bin/chromium",
+    });
+try {
+  const p = await browser.newPage({ reducedMotion: "reduce" });
+  const errors = [];
+  let session = 0;
+  p.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e.message);
+  });
+  p.on("dialog", (d) => d.accept());
+  await p.route("**/*", async (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.includes("detski-web")) {
+      const headers = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "*",
+      };
+      try {
+        const data =
+          r.request().method() === "POST" ? r.request().postDataJSON() : null;
+        return await r.fulfill({
+          json: data ? await dispatch(data, "s" + session) : catalog(seed),
+          headers,
+        });
+      } catch (e) {
+        console.error(e.message);
+        return r.fulfill({ json: { error: e.message }, headers, status: 400 });
+      }
+    }
+    if (!path.startsWith("/Detski/")) return r.abort();
+    return r.fulfill({
+      path: "./" + path.slice(8) + (path.endsWith("/") ? "index.html" : ""),
+    });
+  });
+  p.setDefaultTimeout(7500);
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  const fit = async () =>
+    assert.ok(
+      await p.evaluate(() =>
+        [
+          document.documentElement,
+          ...document.querySelectorAll("dialog[open],.d-work"),
+        ].every((x) => x.scrollWidth <= x.clientWidth + 1),
+      ),
+      p.url(),
+    );
+  const modules = () =>
+    p
+      .locator("[data-module]")
+      .evaluateAll((nodes) => nodes.map((x) => x.dataset.module).sort());
+  const dialog = p.locator("dialog[open]");
+  const close = () =>
+    dialog.getByRole("button", { name: "Затвори", exact: true }).click();
+  const go = async (k) => {
+    if (p.viewportSize().width < 980) await button("Модули").click();
+    await p.locator('[data-module="' + k + '"]').click();
+    await p
+      .getByRole("heading", { name: labels[k], exact: true })
+      .first()
+      .waitFor();
+    await fit();
+  };
+  for (const width of [1440, 320]) {
+    await p.setViewportSize({ width, height: 830 });
+    await p.goto(origin + "admin/");
+    await p.locator(".d-work").waitFor();
+    assert.deepEqual(await modules(), rights(roles[0]).sort());
+    for (const k of rights(roles[0])) {
+      await go(k);
+      if (width === 320 && (await p.locator(".d-actions button").count())) {
+        await p.locator(".d-actions button").first().click();
+        await dialog.waitFor();
+        await fit();
+        await close();
+      }
+    }
+    console.log(width, "px", rights(roles[0]).length, "modules");
+  }
+  await p.setViewportSize({ width: 390, height: 810 });
+  await go("home");
+  await button("Ново посещение").click();
+  await dialog.locator("[name=name]").fill("Група 9");
+  await dialog.locator("[name=zone]").selectOption("z2");
+  assert.equal(await dialog.locator("[name=rate]").inputValue(), "r2");
+  await dialog.locator("[name=count]").fill("2");
+  await button("Запази").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal((await records()).find((r) => r.kind === "visit").count, 2);
+  await button("Глобално търсене").click();
+  await dialog.locator("input").fill("DK-0001");
+  await dialog.getByText("DK-0001", { exact: false }).click();
+  await dialog.locator("[name=status]").selectOption("Потвърдена");
+  await fit();
+  await button("Запази").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(
+    (await records()).find((r) => r.kind === "booking").status,
+    "Потвърдена",
+  );
+  await go("calendar");
+  await button("Следващ ден").click();
+  await p.locator(".d-slots button").filter({ hasText: "11:00" }).click();
+  await p.locator(".d-slot-note").getByText("DK-0001").waitFor();
+  await go("item");
+  await p.locator(".d-entry").first().click();
+  await button("Редакция").click();
+  await dialog.locator("[name=price]").fill("9.25");
+  await button("Запази").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(
+    (await records()).some((r) => r.kind === "item" && r.price === 9.25),
+  );
+  console.log("visit creation, code search, booking update, hall and menu ok");
+  for (const [i, role] of roles.entries()) {
+    session = i;
+    await p.goto(origin + "admin/?session=" + i + "#stats");
+    await p.locator(".d-work").waitFor();
+    assert.deepEqual(await modules(), rights(role).sort());
+    if (i >= 2) assert.equal(await p.locator(".d-finance").count(), 0);
+    await fit();
+    if (i === 3) {
+      await p.getByText("Група 9").click();
+      assert.ok(!(await dialog.innerText()).includes("€"));
+      await close();
+    }
+    if (i === 5) {
+      assert.ok(!(await p.locator(".d-work").innerText()).includes("€"));
+      await button("Приета").click();
+      await button("Приготвя се").waitFor();
+      assert.equal((await records()).find((r) => r.kind === "order").stage, 1);
+    }
+    console.log(role, "ok");
+  }
+  session = 2;
+  await p.goto(origin + "admin/#active");
+  await p.getByText("Група 9").click();
+  await dialog.getByRole("button", { name: /Приключи/ }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok((await records()).find((r) => r.kind === "visit").end);
+  console.log("visit checkout ok");
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./admin.css";
 :root {
   --ink: #203f38;
   --yellow: #ffcf56;
@@ -395,66 +396,6 @@ input[type="checkbox"] {
     animation: none !important;
     scroll-behavior: auto !important;
     transition: none !important;
-  }
-}
-.admin {
-  display: grid;
-  grid-template-columns: 246px minmax(0, 1fr);
-  background: #f4f6f1;
-  min-height: 100vh;
-}
-aside {
-  background: var(--ink);
-  color: white;
-  height: 100dvh;
-  overflow: auto;
-  position: sticky;
-  top: 0;
-  padding: 27px 16px;
-}
-aside small {
-  color: #d2e0d8;
-}
-aside button,
-aside a {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border-radius: 12px;
-  padding: 9px 13px;
-  font-size: 15px;
-}
-aside .selected,
-aside button:hover {
-  background: #ffffff24;
-}
-.workspace {
-  padding: 3vw;
-  min-width: 0;
-}
-.workspace p {
-  margin: 5px 0;
-}
-.workspace form form,
-.workspace .cards form {
-  box-shadow: none;
-  padding: 0;
-}
-@media (max-width: 800px) {
-  .admin {
-    display: block;
-  }
-  aside {
-    display: none;
-    position: fixed;
-    z-index: 9;
-    width: 75%;
-  }
-  aside.visibleSide {
-    display: block;
-  }
-  .workspace {
-    padding: 5vw;
   }
 }
 .crumb {

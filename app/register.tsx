@@ -1,0 +1,515 @@
+import { useState } from "react";
+import {
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
+  Pencil,
+  Inbox,
+  Clock3,
+} from "lucide-react";
+import { Row, day, money, cost, labels, stages, fields } from "../lib/model";
+import { imagePath } from "../lib/site-path";
+import {
+  bookableSeats,
+  partySpace,
+  timeLabel,
+  childCount,
+} from "../lib/parties";
+import {
+  Desk,
+  kind,
+  matches,
+  Icon,
+  stateOf,
+  title,
+  Badge,
+  isLive,
+  displayDate,
+} from "./desk";
+import { shiftDay, byParty } from "./overview";
+
+export function timer(r: Row, time: number) {
+  const elapsed = Math.max(0, Math.floor((time - r.ts) / 1000));
+  return [Math.floor(elapsed / 60), elapsed % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+export function NextStage({ r, desk: d }: { r: Row; desk: Desk }) {
+  return r.stage < (d.page === "kitchen" || !d.can("order") ? 3 : 5) ? (
+    <button
+      className="d-button"
+      disabled={d.busy}
+      onClick={() => {
+        if (r.stage !== 4 || confirm("Приключване и изписване от склада?"))
+          d.change("stage", { id: r.id, stage: r.stage });
+      }}
+    >
+      {stages[r.stage + 1]}
+      <ArrowRight size={16} />
+    </button>
+  ) : null;
+}
+function Hall({
+  desk: d,
+  date,
+  pick,
+}: {
+  desk: Desk;
+  date: string;
+  pick: (v: string) => void;
+}) {
+  const s = d.list("settings")[0],
+    h = d.list("holiday").find((r) => r.date === date && !r.hidden) || s;
+  const active = d.list("booking").filter((r) => r.date === date && isLive(r));
+  const [slot, choose] = useState<number>();
+  if (!s) return null;
+  const closed = h.closed || d.pub.find((r) => r.kind === "site")?.closed;
+  return (
+    <div className="d-box d-hall">
+      <div className="desk-line">
+        <h2>Обща зала</h2>
+        <div className="d-picker">
+          <button
+            className="d-icon"
+            aria-label="Предишен ден"
+            onClick={() => pick(shiftDay(date, -1))}
+          >
+            <ChevronLeft />
+          </button>
+          <input
+            aria-label="Ден за заетост"
+            type="date"
+            value={date}
+            onChange={(e) => e.target.value && pick(e.target.value)}
+          />
+          <button
+            className="d-icon"
+            aria-label="Следващ ден"
+            onClick={() => pick(shiftDay(date, 1))}
+          >
+            <ChevronRight />
+          </button>
+          <button className="d-link" onClick={() => pick(day())}>
+            Днес
+          </button>
+        </div>
+      </div>
+      <p className="d-hint">
+        {s.capacity} места · {s.reserve} за свободни посетители · {s.tables}{" "}
+        маси · До {s.parallel} празненства едновременно
+      </p>
+      {closed ? (
+        <b>Центърът е затворен.</b>
+      ) : (
+        <>
+          <div className="d-slots">
+            {Array.from({ length: (h.close - h.open) * 2 }, (_, i) => {
+              const t = h.open * 60 + i * 30,
+                space = partySpace(active, t, t + 30, s),
+                available = bookableSeats(space);
+              const count = active.filter(
+                (r) => r.begin <= t && r.finish > t,
+              ).length;
+              return (
+                <button
+                  aria-pressed={slot === t}
+                  key={t}
+                  className={!available ? "full" : count ? "partial" : ""}
+                  onClick={() => choose(t === slot ? undefined : t)}
+                >
+                  {timeLabel(t)}
+                  <small>{available ? available + " места" : "Заето"}</small>
+                </button>
+              );
+            })}
+          </div>
+          {slot === undefined ? (
+            <small>
+              Свободни места за празненства по половин час. Изберете час за
+              подробности.
+            </small>
+          ) : (
+            <div className="d-slot-note">
+              <b>
+                {timeLabel(slot)} – {timeLabel(slot + 30)}
+              </b>
+              {(() => {
+                const arr = active.filter(
+                  (x) => x.begin <= slot && x.finish > slot,
+                );
+                return (
+                  <>
+                    <span>
+                      {arr.some((x) => x.private)
+                        ? "Частно събитие"
+                        : arr.reduce((a, x) => a + x.tables, 0) +
+                          " заети маси · " +
+                          arr.length +
+                          " празненства"}
+                    </span>
+                    {arr.map((r) => (
+                      <button
+                        className="d-link"
+                        key={r.id}
+                        onClick={() => d.open(r)}
+                      >
+                        {r.bookingCode || r.name}
+                        <ChevronRight size={15} />
+                      </button>
+                    ))}
+                  </>
+                );
+              })()}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+function summary(r: Row, d: Desk) {
+  const rel = (id: string) =>
+    d.rows.find((x) => x.id === id)?.name ||
+    d.pub.find((x) => x.id === id)?.name;
+  const date = r.date || r.start?.slice(0, 10) || r.created?.slice(0, 10);
+  const when = date
+    ? date === day()
+      ? "Днес"
+      : displayDate(date) + " " + date.slice(0, 4)
+    : "";
+  const amount = r.total ?? r.price;
+  const price = amount != null ? money(amount) : "";
+  switch (r.kind) {
+    case "booking":
+      return [
+        r.time + " · " + when,
+        childCount(r.kids) + " · " + r.adults + " възр.",
+        price,
+      ];
+    case "visit":
+      return [
+        [rel(r.zone), childCount(r.count)].join(" · "),
+        r.end
+          ? [when, r.start.slice(11)].join(" · ")
+          : timer(r, d.time) + " мин",
+        r.end ? price : r.tariff ? money(cost(r, d.time).total) : "",
+      ];
+    case "order":
+      return [
+        r.created?.replace("T", " "),
+        r.items.map((x: Row) => x.qty + " × " + x.name).join(", "),
+        price,
+      ];
+    case "item":
+      return [rel(r.category), r.size, price];
+    case "zone":
+      return [r.age, r.capacity + " места", r.confirmed ? "Потвърдена" : ""];
+    case "rate":
+      return [rel(r.zone), r.minutes + " мин", price];
+    case "card":
+      return [
+        r.type,
+        "До " + when,
+        r.balance +
+          " " +
+          (r.type === "Часове" ? "мин" : r.type === "Ваучер" ? "€" : "пос."),
+      ];
+    case "stock":
+      return ["Срок · " + (r.date || "—"), r.qty + " " + r.unit, price];
+    case "recipe":
+      return [
+        rel(r.stock),
+        r.qty +
+          " " +
+          (d.list("stock").find((x) => x.id === r.stock)?.unit || ""),
+        "",
+      ];
+    case "audit":
+      return [
+        r.actor,
+        labels[r.target] || r.target,
+        r.created?.replace("T", " "),
+      ];
+    case "event":
+      return [when, r.time, r.capacity + " места"];
+    case "user":
+      return [r.email, (r.points || 0) + " т.", ""];
+    case "shift":
+      return [
+        when,
+        r.start.replace("T", " ") + " – " + r.end.replace("T", " "),
+        "",
+      ];
+    case "promo":
+      return [r.code, "До " + when, r.discount + "%"];
+    case "gallery":
+      return [rel(r.zone), r.order != null ? "Ред " + r.order : "", ""];
+    case "holiday":
+      return [r.closed ? "" : r.open + " – " + r.close + " ч.", "", ""];
+    case "movement":
+      return [r.type, rel(r.stock), r.qty];
+    default:
+      return [
+        r.email || r.role || r.type || r.phone || when,
+        r.text || r.created?.slice(11),
+        price,
+      ];
+  }
+}
+function Entry({ r, desk: d }: { r: Row; desk: Desk }) {
+  const [sub, detail, amount] = summary(r, d),
+    state = stateOf(r, d.time);
+  if ((r.kind === "order" && d.page === "kitchen") || r.kind === "table") {
+    const order = r.kind === "order";
+    return (
+      <div className="d-box d-ticket">
+        <div className="desk-line">
+          <h3>
+            <Icon id={r.kind} />
+            {r.tableName || r.name}
+          </h3>
+          <Badge value={state} />
+        </div>
+        {order ? (
+          <>
+            <small>
+              <Clock3 size={14} />
+              {r.created?.replace("T", " ")}
+            </small>
+            {r.items.map((x: Row, i: number) => (
+              <p key={i}>
+                <b>{x.qty} ×</b> {x.name}
+              </p>
+            ))}
+          </>
+        ) : (
+          <p>{r.capacity} места</p>
+        )}
+        <div className="desk-line">
+          <button className="d-link" onClick={() => d.open(r)}>
+            {order ? "Детайли" : state === "Отворена" ? "Покажи QR" : "Преглед"}
+            <ChevronRight size={15} />
+          </button>
+          {order ? (
+            <NextStage desk={d} r={r} />
+          ) : (
+            <button
+              className="d-icon"
+              aria-label={"Редакция на " + r.name}
+              onClick={() => d.edit(r)}
+            >
+              <Pencil size={17} />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <button className="d-entry" onClick={() => d.open(r)}>
+      {r.image ? (
+        <img src={imagePath(r.image)} alt="" loading="lazy" />
+      ) : (
+        <span className={"d-entry-icon " + r.kind}>
+          <Icon id={r.kind} />
+        </span>
+      )}
+      <span className="d-primary">
+        <b>{title(r, d.rows)}</b>
+        <small>{sub}</small>
+      </span>
+      <span className="d-secondary">{detail}</span>
+      <b className="d-price">{amount}</b>
+      <span className="d-state">
+        <Badge value={state} />
+      </span>
+      <ChevronRight size={16} />
+    </button>
+  );
+}
+export function Register({
+  desk: d,
+  initial = "",
+}: {
+  desk: Desk;
+  initial?: string;
+}) {
+  const { page, list } = d,
+    k = kind(page),
+    [q, set] = useState(""),
+    [status, filter] = useState(initial),
+    [date, pick] = useState(day()),
+    [limit, more] = useState(40);
+  const restrict =
+    page === "active" || page === "kitchen" || page === "birthday";
+  const all = list(k).filter((r) =>
+    page === "active"
+      ? !r.end
+      : page === "voucher"
+        ? r.type === "Ваучер"
+        : page === "card"
+          ? r.type !== "Ваучер"
+          : page === "calendar"
+            ? r.date === date
+            : page === "birthday"
+              ? isLive(r) && r.date >= day()
+              : page === "kitchen"
+                ? r.stage < 4
+                : true,
+  );
+  const statusList: Record<string, string[]> = {
+    booking: ["Нова", "Потвърдена", "Приключена", "Отказана"],
+    visit: ["Активно", "Изтекло", "Приключено"],
+    stock: ["За доставка", "Провери срока"],
+    order: stages,
+    user: ["За изтриване"],
+    table: ["Отворена", "Затворена"],
+    card: ["Валидна", "Изтекла"],
+  };
+  const options =
+    statusList[k]?.filter(
+      (v) =>
+        !restrict ||
+        !["Приключено", "Приключена", "Отказана", "Сервирана"].includes(v),
+    ) || [];
+  const select =
+    k === "item"
+      ? list("category")
+      : k === "visit"
+        ? list("zone").length
+          ? list("zone")
+          : d.pub.filter((r) => r.kind === "zone")
+        : [];
+  const filtered = all.filter(
+    (r) =>
+      (!status || [stateOf(r, d.time), r.zone, r.category].includes(status)) &&
+      matches(r, q),
+  );
+  const stamp = (r: Row) => r.start || r.date || r.created || "";
+  filtered.sort((a, b) => {
+    if (k === "booking")
+      return page === "booking"
+        ? Number(isLive(b)) - Number(isLive(a)) ||
+            (isLive(a) ? 1 : -1) * byParty(a, b)
+        : byParty(a, b);
+    if (k === "visit")
+      return (
+        Number(!!a.end) - Number(!!b.end) || (a.end ? b.ts - a.ts : a.ts - b.ts)
+      );
+    if (k === "order")
+      return a.stage - b.stage || a.created.localeCompare(b.created);
+    if ("order" in a) return a.order - b.order;
+    return stamp(b).localeCompare(stamp(a));
+  });
+  if (k === "site" || k === "settings")
+    return all.map((r) => (
+      <div key={r.id} className="d-box">
+        <div className="desk-line">
+          <h2>{r.name || "Капацитет и условия"}</h2>
+          <button className="d-button" onClick={() => d.edit(r)}>
+            <Pencil size={16} />
+            Редакция
+          </button>
+        </div>
+        <dl className="d-data">
+          {Object.entries(fields[k]).map(([a, b]) => (
+            <div key={a}>
+              <dt>{b}</dt>
+              <dd>
+                {typeof r[a] === "boolean"
+                  ? r[a]
+                    ? "Да"
+                    : "Не"
+                  : (r[a] ?? "—")}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    ));
+  const grid = page === "kitchen" || k === "table";
+  return (
+    <>
+      {["calendar", "table"].includes(page) && (
+        <Hall desk={d} date={date} pick={pick} />
+      )}
+      <div className={"d-register" + (!grid ? " d-box" : "")}>
+        <div className="d-controls">
+          <div className="d-insearch">
+            <Search size={17} />
+            <input
+              aria-label={"Търсене в " + labels[page]}
+              value={q}
+              type="search"
+              onChange={(e) => set(e.target.value)}
+              placeholder={
+                k === "booking" ? "Име, телефон или код" : "Търсене…"
+              }
+            />
+          </div>
+          {!!(options.length || select.length) && (
+            <select
+              aria-label="Филтър"
+              value={status}
+              onChange={(e) => filter(e.target.value)}
+            >
+              <option value="">Всички</option>
+              {options.map((x) => (
+                <option key={x} value={x}>
+                  {x} ({all.filter((r) => stateOf(r, d.time) === x).length})
+                </option>
+              ))}
+              {select.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <small>
+            {filtered.length} {filtered.length === 1 ? "резултат" : "резултата"}
+          </small>
+        </div>
+        {filtered.length ? (
+          <div className={grid ? "d-tickets" : ""}>
+            {filtered.slice(0, limit).map((r) => (
+              <Entry key={r.id} r={r} desk={d} />
+            ))}
+          </div>
+        ) : (
+          <div className="d-empty">
+            <Inbox size={36} />
+            <b>
+              {q || status
+                ? "Няма съвпадения"
+                : page === "calendar"
+                  ? "Няма резервации за деня"
+                  : page === "kitchen"
+                    ? "Няма чакащи поръчки"
+                    : page === "active"
+                      ? "Няма активни посещения"
+                      : "Все още няма записи"}
+            </b>
+            {(q || status) && (
+              <button
+                className="d-link"
+                onClick={() => {
+                  set("");
+                  filter("");
+                }}
+              >
+                Изчисти филтрите
+              </button>
+            )}
+          </div>
+        )}
+        {filtered.length > limit && (
+          <button className="d-button pale" onClick={() => more(limit + 40)}>
+            Покажи още
+          </button>
+        )}
+      </div>
+    </>
+  );
+}

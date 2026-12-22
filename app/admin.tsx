@@ -1,13 +1,29 @@
 "use client";
+import { catalog } from "../lib/catalog";
 import { siteFetch, sitePath } from "../lib/site-path";
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import {
+  Actions,
+  Alerts,
+  Finder,
+  Modal,
+  Navigation,
+  displayDate,
+  kind,
+  addLabels,
+  title,
+  type Desk,
+  isLive,
+  stateOf,
+  Badge,
+} from "./desk";
+import { Overview } from "./overview";
+import { Register, NextStage, timer } from "./register";
+import { useEffect, useState, useRef } from "react";
 import {
   Row,
   Rows,
   fields,
   labels,
-  stages,
   options,
   bool,
   numeric,
@@ -18,8 +34,8 @@ import {
   day,
 } from "../lib/model";
 import { api, QR, useTask, Birthday } from "./flows";
-import { bookableSeats, partySpace, timeLabel } from "../lib/parties";
-import { Menu, X } from "lucide-react";
+
+import { Phone, Mail, Pencil, Trash2, Check, X } from "lucide-react";
 const rel = ["zone", "category", "item", "rate", "stock", "supplier", "staff"];
 const captions: Record<string, string> = {
   ...Object.assign({}, ...Object.values(fields)),
@@ -46,6 +62,7 @@ const captions: Record<string, string> = {
   target: "Модул",
   record: "Запис",
   elapsed: "Минути",
+  seats: "Места",
   paid: "Капаро",
 };
 function Finance({ rows }: { rows: Rows }) {
@@ -176,10 +193,20 @@ function Finance({ rows }: { rows: Rows }) {
       {(!from || !to || from > to) && (
         <p role="alert">Изберете начална дата преди или на крайната дата.</p>
       )}
-      <h3>
-        Оборот {money(sum("income"))} · Разходи {money(sum("expense"))} ·
-        Резултат {money(sum("income") - sum("expense"))}
-      </h3>
+      <div className="d-totals">
+        {["Оборот", "Разходи", "Резултат"].map((x, i) => (
+          <div key={x}>
+            {x}
+            <b>
+              {money(
+                [sum("income"), sum("expense"), sum("income") - sum("expense")][
+                  i
+                ],
+              )}
+            </b>
+          </div>
+        ))}
+      </div>
       <p>
         Средно на отчетен посетител ·{" "}
         {visitors ? money(sum("income") / visitors) : "—"}
@@ -245,9 +272,17 @@ function Editor({
   busy: boolean;
 }) {
   const k = r.kind,
-    [upload, set] = useState("");
+    [upload, set] = useState(""),
+    [zone, pickZone] = useState(
+      rows.find((x) => x.kind === "zone" && !x.hidden)?.id,
+    );
+  const selectedZone = rows.find((x) => x.kind === "zone" && x.id === zone);
+  const occupied = rows
+    .filter((x) => x.kind === "visit" && !x.end && x.zone === zone)
+    .reduce((n, r) => n + r.count, 0);
   return (
     <form
+      className="d-form"
       onSubmit={(e) => {
         e.preventDefault();
         submit({
@@ -256,7 +291,12 @@ function Editor({
         });
       }}
     >
-      <h3>{labels[k]}</h3>
+      {k === "visit" && selectedZone && (
+        <div className="d-wide d-tip">
+          {selectedZone.age} · Свободни места {selectedZone.capacity - occupied}{" "}
+          от {selectedZone.capacity}
+        </div>
+      )}
       {Object.entries(fields[k]).map(([key, title]) => {
         const value =
           r[key] ??
@@ -271,7 +311,12 @@ function Editor({
                   : "");
         const choices = rel.includes(key)
           ? rows
-              .filter((x) => x.kind === key && (k !== "visit" || !x.hidden))
+              .filter(
+                (x) =>
+                  x.kind === key &&
+                  (k !== "visit" ||
+                    (!x.hidden && (key !== "rate" || x.zone === zone))),
+              )
               .map((x) => [
                 x.id,
                 x.name +
@@ -281,19 +326,61 @@ function Editor({
                       ? " · " + rows.find((z) => z.id === x.zone)?.age
                       : ""),
               ])
-          : key === "role"
-            ? roles.slice(1).map((x) => [x, x])
-            : key === "type"
-              ? options[k].map((x) => [x, x])
-              : undefined;
+          : key === "owner" && rows.some((x) => x.kind === "user")
+            ? rows
+                .filter((x) => x.kind === "user")
+                .map((x) => [
+                  x.id,
+                  [x.name, x.email].filter(Boolean).join(" · "),
+                ])
+            : key === "role"
+              ? roles.slice(1).map((x) => [x, x])
+              : key === "type"
+                ? options[k].map((x) => [x, x])
+                : undefined;
         return (
-          <label key={key}>
+          <label
+            key={key}
+            className={
+              [
+                "code",
+                "text",
+                "food",
+                "hall",
+                "image",
+                "rules",
+                "logo",
+                "heading",
+                "owner",
+                "name",
+                "start",
+                "rate",
+              ].includes(key)
+                ? "d-wide"
+                : ""
+            }
+          >
             {bool.includes(key) ? (
               <input type="checkbox" name={key} defaultChecked={!!value} />
             ) : null}
             {title}
             {choices ? (
-              <select name={key} defaultValue={value}>
+              <select
+                key={key === "rate" ? zone : key}
+                name={key}
+                defaultValue={value}
+                required={
+                  key !== "supplier" && (key !== "owner" || k === "staff")
+                }
+                onChange={
+                  key === "zone" ? (e) => pickZone(e.target.value) : undefined
+                }
+              >
+                {key === "owner" || key === "supplier" ? (
+                  <option value="">Без връзка</option>
+                ) : !choices.length ? (
+                  <option value="">Няма наличен избор</option>
+                ) : null}
                 {choices.map(([v, l]) => (
                   <option key={v} value={v}>
                     {l}
@@ -322,9 +409,60 @@ function Editor({
                           ? "color"
                           : "text"
                 }
-                step={numeric.includes(key) ? "any" : undefined}
+                min={
+                  numeric.includes(key)
+                    ? [
+                        "capacity",
+                        "count",
+                        "step",
+                        "minutes",
+                        "tables",
+                        "parallel",
+                      ].includes(key)
+                      ? 1
+                      : 0
+                    : undefined
+                }
+                max={
+                  key === "count" && selectedZone
+                    ? Math.max(0, selectedZone.capacity - occupied)
+                    : undefined
+                }
+                step={
+                  numeric.includes(key)
+                    ? [
+                        "price",
+                        "fee",
+                        "partyPrice",
+                        "qty",
+                        "min",
+                        "balance",
+                      ].includes(key)
+                      ? "any"
+                      : 1
+                    : undefined
+                }
                 required={
-                  key === "name" || key === "partyPrice" || key === "price"
+                  [
+                    "name",
+                    "partyPrice",
+                    "price",
+                    "count",
+                    "start",
+                    "end",
+                    "time",
+                    "heading",
+                    "age",
+                    "capacity",
+                    "minutes",
+                    "step",
+                    "parallel",
+                    "tables",
+                  ].includes(key) ||
+                  (key === "owner" && k === "staff") ||
+                  (key === "date" && !["stock", "movement"].includes(k)) ||
+                  (key === "image" &&
+                    ["gallery", "site", "zone", "item"].includes(k))
                 }
               />
             )}
@@ -382,525 +520,508 @@ function Editor({
           </label>
         );
       })}
-      {upload}
-      <button className="btn" disabled={busy || upload === "Качване…"}>
-        Запази
-      </button>
+      {upload && <div className="d-wide">{upload}</div>}
+      <div className="d-save d-wide">
+        <button className="d-button" disabled={busy || upload === "Качване…"}>
+          <Check size={18} />
+          Запази
+        </button>
+      </div>
     </form>
   );
 }
+function Details({ desk: d, r }: { desk: Desk; r: Row }) {
+  const { rows, pub, change, edit, time, busy, list } = d,
+    k = r.kind;
+  const recipes = list("recipe").filter((x) => x.item === r.id);
+  const sum = recipes.reduce(
+    (a, x) => a + x.qty * (rows.find((y) => y.id === x.stock)?.price || 0),
+    0,
+  );
+  const c = r.tariff && cost(r, time);
+  const editable =
+    fields[k] &&
+    d.can(k) &&
+    !["card", "movement", "income", "expense", "visit"].includes(k);
+  const values = Object.entries(r).filter(
+    ([a, b]) =>
+      ![
+        "token",
+        "secret",
+        "request",
+        "id",
+        "kind",
+        "name",
+        "cart",
+        "digest",
+        "checkout",
+        "status",
+        "total",
+        "email",
+        "phone",
+      ].includes(a) &&
+      b != null &&
+      b !== "" &&
+      typeof b !== "object" &&
+      (fields[k]?.[a] || captions[a]),
+  );
+  function format(a: string, b: any) {
+    if (typeof b === "boolean") return b ? "Да" : "Не";
+    if (rel.includes(a))
+      return [...rows, ...pub].find((x) => x.id === b)?.name || b;
+    if (["price", "fee", "partyPrice"].includes(a)) return money(b);
+    if (["created", "start", "end"].includes(a))
+      return String(b).replace("T", " ");
+    return String(b);
+  }
+  return (
+    <div className="d-details">
+      <div className="desk-line">
+        <Badge value={stateOf(r, time)} />
+        {r.total != null && <strong>{money(r.total)}</strong>}
+        {editable && (
+          <button className="d-button pale" onClick={() => edit(r)}>
+            <Pencil size={17} />
+            Редакция
+          </button>
+        )}
+      </div>
+      {(r.phone || r.email) && (
+        <div className="d-contacts">
+          {r.phone && (
+            <a href={"tel:" + r.phone}>
+              <Phone size={16} />
+              {r.phone}
+            </a>
+          )}
+          {r.email && (
+            <a href={"mailto:" + r.email}>
+              <Mail size={16} />
+              {r.email}
+            </a>
+          )}
+        </div>
+      )}
+      {k === "booking" && isLive(r) && (
+        <form
+          className="d-manage"
+          key={r.status + r.tables + String(r.private)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (confirm("Запазване на промените по резервацията?"))
+              change("manage", {
+                id: r.id,
+                ...Object.fromEntries(new FormData(e.currentTarget)),
+              });
+          }}
+        >
+          <label>
+            Статус
+            <select name="status" defaultValue={r.status}>
+              {[
+                "Нова",
+                "Потвърдена",
+                "Отказана",
+                ...(r.status === "Потвърдена" ? ["Приключена"] : []),
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Маси
+            <input
+              name="tables"
+              required
+              min={1}
+              max={list("settings")[0]?.tables}
+              type="number"
+              defaultValue={r.tables}
+            />
+          </label>
+          <label>
+            <input type="checkbox" name="private" defaultChecked={r.private} />
+            Частно събитие
+          </label>
+          <button className="d-button" disabled={busy}>
+            Запази
+          </button>
+        </form>
+      )}
+      {k === "visit" && !r.end && (
+        <div className="d-tip">
+          <div className="desk-line">
+            <b>Престой · {timer(r, time)} мин</b>
+            {c &&
+              (c.left <= 0 ? (
+                <span role="alert">Времето изтече</span>
+              ) : (
+                <span>Остават {c.left} мин</span>
+              ))}
+          </div>
+          {c && (
+            <button
+              className="d-button"
+              disabled={busy}
+              onClick={() =>
+                confirm("Приключване и отчитане на прихода?") &&
+                change("finish", { id: r.id })
+              }
+            >
+              Приключи · {money(c.total)}
+            </button>
+          )}
+        </div>
+      )}
+      {(r.lines || r.items)?.map((x: Row, i: number) => (
+        <p key={i} className="desk-line">
+          {x.qty} × {x.name}
+          {x.sum != null && <b>{money(x.sum)}</b>}
+        </p>
+      ))}
+      {k === "order" && <NextStage desk={d} r={r} />}
+      {k === "card" && <QR value={r.id} />}
+      {k === "table" &&
+        r.active &&
+        (r.until > time ? (
+          <>
+            <QR value={location.origin + sitePath("/menu#" + r.token)} />
+            <b>ПИН за поръчка · {r.pin}</b>
+          </>
+        ) : (
+          <p>Сесията изтече. Запазете масата отново за нов код.</p>
+        ))}
+      {k === "item" && recipes.length > 0 && (
+        <div className="d-tip">
+          Себестойност {money(sum)} · марж {money(r.price - sum)}
+        </div>
+      )}
+      <dl className="d-data">
+        {values.map(([a, b]) => (
+          <div key={a}>
+            <dt>{fields[k]?.[a] || captions[a]}</dt>
+            <dd>{format(a, b)}</dd>
+          </div>
+        ))}
+      </dl>
+      {(k === "user" ||
+        k === "card" ||
+        (k === "booking" && !r.bookingCode)) && <small>ID · {r.id}</small>}
+      {editable &&
+        !["site", "settings", "staff", "zone", "legal"].includes(k) && (
+          <button
+            className="d-button danger"
+            disabled={busy}
+            onClick={() =>
+              confirm("Окончателно изтриване?") &&
+              change("delete", { kind: k, data: { id: r.id } })
+            }
+          >
+            <Trash2 size={16} />
+            Изтрий
+          </button>
+        )}
+    </div>
+  );
+}
+type Snapshot = { records: Rows; access: string[]; current: Row };
 export default function Admin({ rows: pub }: { rows: Rows }) {
-  const [data, set] = useState<any>(),
-    [page, go] = useState("home"),
-    [phoneEntry, setPhoneEntry] = useState(false),
-    [editing, edit] = useState<Row>(),
+  const [data, set] = useState<Snapshot>(),
+    [page, select] = useState("home"),
+    [filter, apply] = useState(""),
     [mobile, toggle] = useState(false),
+    [modal, show] = useState(""),
+    [record, view] = useState<Row>(),
+    [query, search] = useState(""),
     [time, tick] = useState(Date.now()),
-    [filter, search] = useState(""),
-    [date, choose] = useState(day());
+    [error, fail] = useState("");
   const { notice, run, busy, set: msg } = useTask();
+  const seq = useRef(0);
+  async function refresh() {
+    const id = ++seq.current;
+    try {
+      const response = await api("admin");
+      if (seq.current === id) {
+        set(response);
+        fail("");
+      }
+    } catch (e) {
+      if (seq.current === id) {
+        set(undefined);
+        fail(e instanceof Error ? e.message : "Няма връзка.");
+        show("");
+        view(undefined);
+      }
+    }
+  }
   useEffect(() => {
-    const refresh = () =>
-      api("admin")
-        .then(set)
-        .catch((e) => {
-          set(null);
-          msg(e.message);
-        });
+    function route() {
+      select(location.hash.slice(1) || "home");
+      apply("");
+      show("");
+      toggle(false);
+      msg("");
+      window.scrollTo(0, 0);
+    }
+    function keys(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!document.querySelector("dialog[open]")) {
+          toggle(false);
+          search("");
+          show("search");
+        }
+      }
+      if (e.key === "Escape") toggle(false);
+    }
+    route();
     refresh();
-    const t = setInterval(refresh, 12000),
-      c = setInterval(() => tick(Date.now()), 1000);
+    const t = setInterval(refresh, 12000);
+    window.addEventListener("popstate", route);
+    window.addEventListener("keydown", keys);
     return () => {
       clearInterval(t);
-      clearInterval(c);
+
+      window.removeEventListener("popstate", route);
+      window.removeEventListener("keydown", keys);
     };
   }, [msg]);
-  if (!data) return notice || <p>Зареждане…</p>;
-  const rows: Rows = data.records,
-    access: string[] = data.access;
-  const list = (k: string) => rows.filter((r) => r.kind === k);
-  const k: string =
-    (
-      {
-        active: "visit",
-        kitchen: "order",
-        voucher: "card",
-        birthday: "booking",
-        calendar: "booking",
-      } as Record<string, string>
-    )[page] || page;
-  const records = list(k)
-    .filter((r) =>
-      page === "active"
-        ? !r.end
-        : page === "voucher"
-          ? r.type === "Ваучер"
-          : page === "calendar"
-            ? r.date === date
-            : page === "kitchen"
-              ? r.stage < 4
-              : true,
-    )
-    .filter((x) =>
-      JSON.stringify(x).toLowerCase().includes(filter.toLowerCase()),
+  const liveClock =
+    ["active", "visit", "table"].includes(page) ||
+    record?.kind === "visit" ||
+    record?.kind === "table" ||
+    (page === "home" &&
+      data?.access.includes("active") &&
+      !data.access.includes("stats"));
+  useEffect(() => {
+    tick(Date.now());
+    if (!liveClock) return;
+    const clock = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(clock);
+  }, [liveClock, data]);
+  if (!data)
+    return (
+      <div className="desk d-loading">
+        {error ? (
+          <>
+            <p>{error}</p>
+            <a className="d-button" href={sitePath("/profile?admin=1")}>
+              Към профила
+            </a>
+            <button onClick={refresh}>Опитай отново</button>
+          </>
+        ) : (
+          <span role="status">Зареждане на панела…</span>
+        )}
+      </div>
     );
-  function change(action: string, params: any) {
+  const rows = data.records,
+    can = (k: string) => data.access.includes(k),
+    list = (k: string) => rows.filter((r) => r.kind === k);
+  const current = can(page) ? page : "home";
+  function close() {
+    if (!busy) {
+      show("");
+      msg("");
+      view(undefined);
+    }
+  }
+  function go(p: string, f = "") {
+    if (!can(p)) return;
+    if (p !== current)
+      window.history.pushState(
+        null,
+        "",
+        p === "home" ? location.pathname : "#" + p,
+      );
+    close();
+    toggle(false);
+    select(p);
+    apply(f);
+    window.scrollTo(0, 0);
+  }
+  function change(action: string, params: object) {
     run(async () => {
       await api(action, params);
-      edit(undefined);
-      set(await api("admin"));
+      show("");
+      view(undefined);
+      await refresh();
       return { message: "Промяната е записана." };
     });
   }
-  const settings = list("settings")[0];
-  const active = list("booking").filter(
-    (x) => x.date === date && !["Отказана", "Приключена"].includes(x.status),
-  );
-  const hours =
-    list("holiday").find((r) => r.date === date && !r.hidden) || settings;
-  const site = list("site")[0];
-  const pendingLaunch =
-    site && access.includes("site")
-      ? [
-          !site.phone && "Телефон за обаждания и резервации за днес",
-          !site.address && "Адрес за картата и поканите",
-          !site.email && "Публичен имейл за контакт",
-          !pub.find((x) => x.kind === "site")?.mailEnabled &&
-            "Подател и ключ за имейли за резервациите",
-          list("zone").some((x) => !x.hidden && !x.confirmed) &&
-            "Потвърждение на оборудването",
-          list("item").some(
-            (x) => !x.hidden && (!x.allergy || /предстои/i.test(x.allergy)),
-          ) && "Алергени за продуктите",
-          list("legal").some((x) => /проект за правен преглед/i.test(x.text)) &&
-            "Правен преглед на условията",
-          site.sample &&
-            "Проверка на снимки, цени, работно време и капацитет преди изключване на примерния режим",
-        ].filter(Boolean)
-      : [];
+  const edit = (r: Row) => {
+    msg("");
+    view(r);
+    show("edit");
+  };
+  const d: Desk = {
+    rows,
+    pub,
+    page: current,
+    time,
+    busy,
+    list,
+    can,
+    go,
+    change,
+    edit,
+    open: (r) => {
+      msg("");
+      view(r);
+      show("detail");
+    },
+    add: (p) => {
+      msg("");
+      if (kind(p) === "booking") show("phone");
+      else
+        edit({
+          kind: kind(p),
+          id: "",
+          type: p === "voucher" ? "Ваучер" : undefined,
+        });
+    },
+  };
+  const selected =
+    record && rows.find((r) => r.id === record.id && r.kind === record.kind);
+  const homePage = can("visit")
+    ? "active"
+    : can("kitchen")
+      ? "kitchen"
+      : can("order")
+        ? "order"
+        : "active";
+  const heading =
+    modal === "alerts"
+      ? "Известия"
+      : modal === "search"
+        ? "Търсене в панела"
+        : modal === "phone"
+          ? "Резервация по телефона"
+          : modal === "edit" && record
+            ? record.id
+              ? "Редакция · " + labels[record.kind]
+              : addLabels[record.type === "Ваучер" ? "voucher" : record.kind] ||
+                labels[record.kind]
+            : selected
+              ? title(selected, rows)
+              : "Детайли";
   return (
-    <div className="admin">
-      <aside className={mobile ? "visibleSide" : ""}>
-        <h3>{pub.find((x) => x.kind === "site")?.name}</h3>
-        <small>{data.current.role}</small>
-        {access.map((x) => (
-          <button
-            className={x === page ? "selected" : ""}
-            key={x}
-            onClick={() => {
-              setPhoneEntry(false);
-              go(x);
-              toggle(false);
-              edit(undefined);
-              search("");
-              msg("");
-              window.scrollTo(0, 0);
-            }}
-          >
-            {labels[x]}
-          </button>
-        ))}
-        <Link href="/profile">Профил и изход</Link>
-      </aside>
-      <div className="workspace">
-        <button
-          className="mobile sticky top-2 bg-white p-3 rounded-full z-10 ml-auto"
-          onClick={() => toggle(!mobile)}
-          aria-label="Модули"
-        >
-          {mobile ? <X /> : <Menu />}
-        </button>
-        <h2>{labels[page]}</h2>
-        {!editing && notice}
-        {page === "home" ? (
-          <>
-            <p>{day()} · автоматично обновяване на 12 секунди</p>
-            <div className="cards">
-              {["visit", "order", "booking", "stock", "signup"]
-                .filter((x) => access.includes(x) || list(x).length)
-                .map((x) => (
-                  <div key={x} className="panel">
-                    <h3>{labels[x]}</h3>
-                    {
-                      list(x).filter((r) =>
-                        x === "visit"
-                          ? !r.end
-                          : x === "order"
-                            ? r.stage < 5
-                            : x === "booking"
-                              ? r.date >= day() &&
-                                ["Нова", "Потвърдена"].includes(r.status)
-                              : true,
-                      ).length
-                    }{" "}
-                    записа
-                  </div>
-                ))}
-            </div>
-            {pendingLaunch.length > 0 && (
-              <details className="panel">
-                <summary>
-                  Преди отваряне · {pendingLaunch.length} за проверка
-                </summary>
-                <ul className="list-disc pl-5">
-                  {pendingLaunch.map((text) => (
-                    <li key={String(text)}>{text}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            {list("stock")
-              .filter((x) => x.qty <= x.min || (x.date && x.date <= day()))
-              .map((r) => (
-                <p className="notice" key={r.id}>
-                  Проверете наличност и срок · {r.name} · {r.qty} {r.unit}
-                </p>
-              ))}
-          </>
-        ) : page === "stats" ? (
-          <Finance rows={rows} />
-        ) : (
-          <>
-            {k === "booking" && access.includes("booking") && (
-              <>
-                <button
-                  className="btn"
-                  onClick={() => setPhoneEntry(!phoneEntry)}
+    <div className="desk">
+      <Navigation
+        desk={d}
+        current={data.current}
+        mobile={mobile}
+        toggle={toggle}
+        show={(key) => {
+          msg("");
+          search("");
+          show(key);
+        }}
+        logout={() => {
+          if (confirm("Изход от профила?"))
+            run(async () => {
+              await api("logout");
+              location.assign(sitePath("/profile"));
+            });
+        }}
+      />
+      <div className="d-work" inert={mobile}>
+        <div className="d-heading">
+          <div>
+            <div>
+              <h1>{labels[current]}</h1>
+              {current === "home" && (
+                <span
+                  className="d-live"
+                  title="Опресняване на всеки 12 секунди"
                 >
-                  {phoneEntry ? "Затвори формата" : "+ Резервация по телефона"}
-                </button>
-                {phoneEntry && (
-                  <div className="phone-entry">
-                    <Birthday
-                      rows={pub}
-                      track={false}
-                      reception={(code) => {
-                        setPhoneEntry(false);
-                        msg("Телефонната резервация е записана · " + code);
-                        api("admin")
-                          .then(set)
-                          .catch((e) => msg(e.message));
-                      }}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-            {fields[k] &&
-              access.includes(k) &&
-              !["site", "settings", "active"].includes(page) && (
-                <button
-                  className="btn"
-                  onClick={() =>
-                    edit({
-                      kind: k,
-                      id: "",
-                      type: page === "voucher" ? "Ваучер" : undefined,
-                    })
-                  }
-                >
-                  + Добави
-                </button>
+                  На живо
+                </span>
               )}
-            {["calendar", "table"].includes(page) && settings && (
-              <>
-                <label>
-                  Зала по часове
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => choose(e.target.value)}
-                  />
-                </label>
-                <p>
-                  Капацитет {settings.capacity} места · {settings.reserve} за
-                  свободни посетители · {settings.tables} маси. Показани са
-                  местата за ново празненство във всеки половин час.
-                </p>
-                {hours.closed || pub.find((r) => r.kind === "site")?.closed ? (
-                  <p>Центърът е затворен.</p>
-                ) : (
-                  <div className="cards">
-                    {Array.from(
-                      { length: (hours.close - hours.open) * 2 },
-                      (_, i) => {
-                        const start = hours.open * 60 + i * 30;
-                        const available = bookableSeats(
-                          partySpace(active, start, start + 30, settings),
-                        );
-                        const arr = active.filter(
-                          (x) => x.begin <= start && x.finish > start,
-                        );
-                        return (
-                          <div key={i}>
-                            <b>
-                              {timeLabel(start)}–{timeLabel(start + 30)}
-                            </b>
-                            <div>{available} места за празненства</div>
-                            <small>
-                              {arr.some((x) => x.private)
-                                ? "Частно събитие"
-                                : `${arr.reduce((n, x) => n + x.tables, 0)} заети маси · ${arr.length} от ${settings.parallel} празненства`}
-                            </small>
-                          </div>
-                        );
-                      },
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-            <label>
-              Търсене
-              <input
-                type="search"
-                value={filter}
-                onChange={(e) => search(e.target.value)}
-              />
-            </label>
-            {!records.length && <p>Няма записи за този избор.</p>}
-            <div className="cards">
-              {records.map((r) => {
-                const c = r.tariff && cost(r, time);
-                const recipes = list("recipe").filter((x) => x.item === r.id),
-                  sum = recipes.reduce(
-                    (a, x) =>
-                      a +
-                      x.qty * (rows.find((y) => y.id === x.stock)?.price || 0),
-                    0,
-                  );
-                return (
-                  <div key={r.id} className="panel">
-                    <h3>
-                      {r.bookingCode && r.bookingCode + " · "}
-                      {r.name || r.tableName || r.date || labels[k]}
-                    </h3>
-                    {Object.entries(r)
-                      .filter(
-                        ([a, b]) =>
-                          ![
-                            "token",
-                            "secret",
-                            "request",
-                            "id",
-                            "kind",
-                            "name",
-                            "cart",
-                            "digest",
-                            "checkout",
-                          ].includes(a) &&
-                          b !== "" &&
-                          typeof b !== "object" &&
-                          (fields[k]?.[a] || captions[a]),
-                      )
-                      .map(([a, b]) => (
-                        <p key={a}>
-                          {fields[k]?.[a] || captions[a]} ·{" "}
-                          {typeof b === "boolean"
-                            ? b
-                              ? "Да"
-                              : "Не"
-                            : rel.includes(a)
-                              ? [...rows, ...pub].find((x) => x.id === b)
-                                  ?.name || b
-                              : String(b)}
-                        </p>
-                      ))}
-                    {(k === "user" ||
-                      k === "card" ||
-                      (k === "booking" && !r.bookingCode)) && (
-                      <small>ID · {r.id}</small>
-                    )}
-                    {k === "card" && <QR value={r.id} />}
-                    {k === "table" &&
-                      r.active &&
-                      (r.until > time ? (
-                        <>
-                          <QR
-                            value={
-                              location.origin + sitePath("/menu#" + r.token)
-                            }
-                          />
-                          <p>ПИН за поръчка · {r.pin}</p>
-                        </>
-                      ) : (
-                        <p>
-                          Сесията изтече. Запазете масата отново за нов код.
-                        </p>
-                      ))}
-                    {k === "item" && recipes.length > 0 && (
-                      <b>
-                        Себестойност {money(sum)} · марж {money(r.price - sum)}
-                      </b>
-                    )}
-                    {k === "visit" && !r.end && (
-                      <>
-                        <p>
-                          {Math.floor((time - r.ts) / 60000)} мин ·{" "}
-                          {Math.max(0, Math.floor((time - r.ts) / 1000) % 60)}{" "}
-                          сек
-                        </p>
-                        {c && (
-                          <>
-                            {c.left <= 0 && (
-                              <div role="alert" className="notice">
-                                Времето изтече
-                              </div>
-                            )}
-                            <button
-                              className="btn"
-                              disabled={busy}
-                              onClick={() =>
-                                confirm("Приключване и отчитане на прихода?") &&
-                                change("finish", { id: r.id })
-                              }
-                            >
-                              Приключи · {money(c.total)}
-                            </button>
-                          </>
-                        )}
-                      </>
-                    )}
-                    {(r.lines || r.items)?.map((x: Row, i: number) => (
-                      <p key={i}>
-                        {x.qty} × {x.name}
-                      </p>
-                    ))}
-                    {k === "order" && (
-                      <>
-                        <b>{stages[r.stage]}</b>
-                        {r.stage < (page === "kitchen" ? 3 : 5) && (
-                          <button
-                            className="btn"
-                            disabled={busy}
-                            onClick={() => {
-                              if (
-                                r.stage !== 4 ||
-                                confirm("Приключване и изписване от склада?")
-                              )
-                                change("stage", { id: r.id, stage: r.stage });
-                            }}
-                          >
-                            → {stages[r.stage + 1]}
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {k === "booking" &&
-                      !["Отказана", "Приключена"].includes(r.status) && (
-                        <form
-                          key={r.status}
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (confirm("Запазване на резервацията?"))
-                              change("manage", {
-                                id: r.id,
-                                ...Object.fromEntries(
-                                  new FormData(e.currentTarget),
-                                ),
-                              });
-                          }}
-                        >
-                          <label>
-                            Маси
-                            <input
-                              name="tables"
-                              type="number"
-                              defaultValue={r.tables}
-                            />
-                          </label>
-                          <label>
-                            <input
-                              type="checkbox"
-                              name="private"
-                              defaultChecked={r.private}
-                            />
-                            Частно събитие
-                          </label>
-                          <select name="status" defaultValue={r.status}>
-                            {[
-                              "Нова",
-                              "Потвърдена",
-                              "Отказана",
-                              "Приключена",
-                            ].map((x) => (
-                              <option key={x}>{x}</option>
-                            ))}
-                          </select>
-                          <button className="chip mt-3" disabled={busy}>
-                            Запази
-                          </button>
-                        </form>
-                      )}
-                    {fields[k] &&
-                      access.includes(k) &&
-                      ![
-                        "card",
-                        "movement",
-                        "income",
-                        "expense",
-                        "visit",
-                      ].includes(k) && (
-                        <div className="chips">
-                          <button onClick={() => edit(r)}>Редакция</button>
-                          {![
-                            "site",
-                            "settings",
-                            "staff",
-                            "zone",
-                            "legal",
-                          ].includes(k) && (
-                            <button
-                              onClick={() =>
-                                confirm("Окончателно изтриване?") &&
-                                change("delete", {
-                                  kind: k,
-                                  data: { id: r.id },
-                                })
-                              }
-                            >
-                              Изтрий
-                            </button>
-                          )}
-                        </div>
-                      )}
-                  </div>
-                );
-              })}
             </div>
-          </>
-        )}
-        {editing && (
-          <div className="overlay">
-            <div className="w-full max-w-[700px]">
-              <button className="btn" onClick={() => edit(undefined)}>
-                Затвори
-              </button>
-              {notice}
-              <Editor
-                r={editing}
-                rows={rows}
-                busy={busy}
-                submit={(v) => {
-                  if (
-                    ![
-                      "movement",
-                      "settings",
-                      "staff",
-                      "expense",
-                      "income",
-                      "card",
-                    ].includes(k) ||
-                    confirm("Потвърждавате ли записването?")
-                  )
-                    change("save", { kind: k, data: v });
-                }}
-              />
-              {notice}
-            </div>
+            <p>{displayDate(day(), true)}</p>
+          </div>
+          <Actions desk={d} />
+        </div>
+        {!modal && notice && (
+          <div className="d-banner">
+            {notice}
+            <button
+              className="d-icon"
+              aria-label="Скрий"
+              onClick={() => msg("")}
+            >
+              <X size={16} />
+            </button>
           </div>
         )}
+        {current === "home" ? (
+          <Overview desk={d}>
+            <Register desk={{ ...d, page: homePage }} />
+          </Overview>
+        ) : current === "stats" ? (
+          <div className="d-finance">
+            <Finance rows={rows} />
+          </div>
+        ) : (
+          <Register key={current + ":" + filter} desk={d} initial={filter} />
+        )}
       </div>
+      {modal && (
+        <Modal key={modal} heading={heading} mode={modal} close={close}>
+          {notice && <div className="d-error">{notice}</div>}
+          {modal === "alerts" && <Alerts desk={d} />}
+          {modal === "search" && <Finder desk={d} query={query} set={search} />}
+          {modal === "detail" &&
+            (selected ? (
+              <Details r={selected} desk={d} />
+            ) : (
+              <p>Записът не е наличен.</p>
+            ))}
+          {modal === "phone" && (
+            <div className="phone-entry">
+              <Birthday
+                rows={
+                  can("site")
+                    ? catalog(
+                        rows,
+                        pub.find((r) => r.kind === "site")?.mailEnabled,
+                      )
+                    : pub
+                }
+                track={false}
+                reception={(code) => {
+                  show("");
+                  msg("Телефонната резервация е записана · " + code);
+                  refresh();
+                }}
+              />
+            </div>
+          )}
+          {modal === "edit" && record && can(record.kind) && (
+            <Editor
+              r={record}
+              rows={rows}
+              busy={busy}
+              submit={(v) => {
+                const k = record.kind;
+                if (
+                  ![
+                    "movement",
+                    "settings",
+                    "staff",
+                    "expense",
+                    "income",
+                    "card",
+                  ].includes(k) ||
+                  confirm("Потвърждавате ли записването?")
+                )
+                  change("save", { kind: k, data: v });
+              }}
+            />
+          )}
+        </Modal>
+      )}
     </div>
   );
 }
