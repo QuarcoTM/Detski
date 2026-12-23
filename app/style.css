@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./admin.css";
+@import "./controls.css";
 :root {
   --ink: #203f38;
   --yellow: #ffcf56;
@@ -283,28 +284,6 @@ label {
   display: block;
   font-weight: 750;
   margin: 14px 0;
-}
-input,
-select,
-textarea {
-  display: block;
-  width: 100%;
-  padding: 11px 14px;
-  border: 1px solid #ced8d2;
-  border-radius: 13px;
-  font-size: 16px;
-  font-weight: 500;
-  min-width: 0;
-  background: white;
-  max-width: 100%;
-}
-input[type="checkbox"] {
-  display: inline-block;
-  vertical-align: middle;
-  width: 20px;
-  height: 20px;
-  margin-right: 10px;
-  accent-color: var(--ink);
 }
 .chips {
   display: flex;
@@ -2665,21 +2644,7 @@ article .call svg {
   width: 100%;
   min-width: 0;
 }
-.month-bar {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  align-items: center;
-  text-align: center;
-  margin-bottom: 14px;
-}
-.month-bar span {
-  font: 900 clamp(17px, 2vw, 22px)/1.2 "Nunito Variable", sans-serif;
-  letter-spacing: -0.03em;
-}
-.month-bar span::first-letter {
-  text-transform: uppercase;
-}
-.month-bar button, .portion-control button {
+.portion-control button {
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -2687,43 +2652,6 @@ article .call svg {
   width: 44px;
   color: var(--ink);
   background: #edf4ed;
-}
-.booking-days {
-  display: grid;
-  gap: 5px;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  text-align: center;
-}
-.booking-days span {
-  font-size: 14px;
-  color: #536861;
-  font-weight: 720;
-  margin-bottom: 4px;
-}
-.booking-days button {
-  min-height: 44px;
-  padding: 0;
-  font-size: 16px;
-  font-weight: 760;
-  background: #f0f6ee;
-  color: var(--ink);
-  border-radius: 14px;
-}
-.booking-days button[aria-pressed=true] {
-  background: var(--ink);
-  color: white;
-}
-.booking-days button:disabled {
-  background: transparent;
-  opacity: .42;
-}
-.booking-days button:enabled:hover {
-  box-shadow: inset 0 0 0 1px var(--ink);
-  opacity: 1;
-}
-@media (max-width: 370px) {
-  .booking-days {gap: 3px;}
-  .booking-days button {font-size: 14px;}
 }
 .party-summary .line b {
   white-space: nowrap;
@@ -2851,6 +2779,8 @@ article .call svg {
   align-items: center;
 }
 .portion-control input {
+  min-height: 0;
+  box-shadow: none;
   border: none;
   background: transparent;
   color: var(--ink);
@@ -2921,13 +2851,8 @@ article .call svg {
 .booking-path button:enabled span {background:var(--ink);color:white}
 .booking-path [aria-current] span {background:var(--yellow);box-shadow:0 0 0 4px #ffcf5638}
 .booking-layout > * {min-width:0}
-.booking-days button:disabled[data-state=full] {opacity:1;background:#ffe4d8;color:#8c4026;text-decoration:line-through}
-.booking-days button:disabled[data-state=closed] {opacity:1;background:#e3e5e3;color:#52605b;text-decoration:line-through}
-.calendar-key {display:flex;flex-wrap:wrap;gap:6px 15px;margin-top:16px;font-size:13px;font-weight:680}
-.calendar-key span,.open-now,.invitation-preview h3 {display:flex;gap:7px;align-items:center}
-.calendar-key span:before,.open-now:before {content:"";width:10px;height:10px;flex-shrink:0;border-radius:50%;background:#79b397}
-.calendar-key span:nth-child(2):before {background:#f29f7c}
-.calendar-key span:last-child:before {background:#adb6b1}
+.open-now,.invitation-preview h3 {display:flex;gap:7px;align-items:center}
+.open-now:before {content:"";width:10px;height:10px;flex-shrink:0;border-radius:50%;background:#79b397}
 .open-now {font-size:14px;font-weight:750;line-height:1.55}
 .open-now[data-open=false]:before {background:#f1ad6b}
 .invite-fields,.tracking-copy,.invitation-preview {padding:clamp(16px,3vw,30px);margin:24px 0;border-radius:23px;background:#edf5eb}
@@ -3003,7 +2928,7 @@ article .call svg {
 @media (max-width:540px) {
   .copy-options>* {width:100%;margin:0;justify-content:center}
 }
-label:has(> input:required)::before {
+label:has(> input:required, > select:required, > textarea:required)::before {
   content:"*";
   content:"*" / "";
   color:#b0321d;
@@ -3044,7 +2969,7 @@ dialog.decision {
 .foot .share-site>button:hover{text-decoration:underline}
 .foot .share-window{text-align:left}
 .foot .share-window img{width:100%;height:auto;border-radius:14px}
-.foot .share-window input{width:100%;margin-bottom:16px;padding:10px;color:#1b423a;background:white;border:1px solid #accabe;border-radius:10px}
+.foot .share-window input{margin-bottom:16px}
 .foot .share-window :is(button,h2){color:#173f39}
 .foot .share-window p{color:#364f49}
 @media(max-width:600px){

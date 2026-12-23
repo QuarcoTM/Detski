@@ -1,0 +1,388 @@
+/* Shared controls for the public site, staff desk and modal forms. */
+:root {
+  --field-edge: #b7cbc2;
+  --field-text: #173f37;
+  --field-accent: #216b56;
+  --field-soft: #eaf4ed;
+  --field-radius: 14px;
+  --field-lift: 0 2px 3px #153d3010;
+  --menu-shadow: 0 12px 32px #143c3024, 0 2px 6px #143c300d;
+}
+:where(input, textarea, select) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--field-edge);
+  border-radius: var(--field-radius);
+  background-color: white;
+  color: var(--field-text);
+  font:
+    600 16px/1.5 "Manrope Variable",
+    sans-serif;
+  box-shadow: var(--field-lift);
+  color-scheme: light;
+}
+input:not([type="checkbox"], [type="radio"]),
+select {
+  min-height: 48px;
+}
+textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+:where(input, textarea)::placeholder {
+  color: #61776f;
+  opacity: 1;
+  font-weight: 500;
+}
+:where(input, select, textarea):disabled {
+  background-color: #f1f4f2;
+  color: #566b62;
+  cursor: not-allowed;
+  opacity: 1;
+}
+:where(input, select, textarea):is(:hover, :focus):enabled {
+  border-color: var(--field-accent);
+}
+body :is(.desk, .public, .decision) :is(input, textarea, select):focus,
+body :is(.desk, .public) .month-grid button:focus-visible {
+  outline: 2px solid var(--field-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #236c5514;
+}
+body
+  :is(.desk, .public)
+  :is(input, textarea, select):is([aria-invalid="true"], :user-invalid) {
+  border-color: #ae3d26;
+  outline-color: #ae3d26;
+  background-color: #fff8f4;
+}
+input:is([type="checkbox"], [type="radio"]) {
+  display: inline-block;
+  vertical-align: middle;
+  accent-color: var(--field-accent);
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  margin-inline-end: 9px;
+  box-shadow: none;
+  cursor: pointer;
+  flex: none;
+}
+input[type="file"]::file-selector-button {
+  background: var(--field-soft);
+  color: var(--field-text);
+  font-weight: 750;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 10px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+input:is(
+  [type="date"],
+  [type="month"],
+  [type="datetime-local"],
+  [type="time"]
+) {
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.5em;
+}
+input::-webkit-calendar-picker-indicator {
+  opacity: 0.82;
+  cursor: pointer;
+}
+select {
+  appearance: none;
+  padding-inline-end: 42px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23173f37' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 13px center;
+  background-repeat: no-repeat;
+}
+option {
+  background: white;
+  color: var(--field-text);
+}
+/* Use the platform picker on touch devices and older browsers. */
+@media (hover: hover) and (pointer: fine) {
+  @supports (appearance: base-select) and selector(select::picker(select)) {
+    select,
+    select::picker(select) {
+      appearance: base-select;
+    }
+    select {
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    select::picker-icon {
+      display: none;
+    }
+    select::picker(select) {
+      margin-block: 5px;
+      padding: 6px;
+      border-radius: 17px;
+      border: 1px solid var(--field-edge);
+      box-shadow: var(--menu-shadow);
+      max-height: min(350px, 50dvh);
+      background: white;
+      color: var(--field-text);
+      font:
+        600 16px/1.4 "Manrope Variable",
+        sans-serif;
+      max-width: calc(100vw - 20px);
+    }
+    option {
+      padding: 10px 12px;
+      min-height: 42px;
+      border-radius: 10px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    option:checked {
+      background: var(--field-soft);
+      font-weight: 800;
+    }
+    option:is(:hover, :focus-visible) {
+      background: #fff2c9;
+      outline: none;
+    }
+    option::checkmark {
+      color: var(--field-accent);
+    }
+  }
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(input, select, textarea) {
+    transition:
+      border-color 0.18s,
+      background-color 0.18s,
+      box-shadow 0.18s;
+  }
+}
+.desk .d-insearch svg {
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.desk .d-picker input[type="date"] {
+  padding-inline: 9px;
+}
+.desk .d-picker .d-icon,
+.month-bar button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 44px;
+  width: 44px;
+  padding: 0;
+  border-radius: var(--field-radius);
+  background: var(--field-soft);
+  color: var(--field-text);
+}
+.month-grid {
+  --available: #e5f4e9;
+  --taken: #ffe8de;
+  --partial: #fff1c8;
+  --rest: #edf0ef;
+  --day-text: #174e3c;
+  text-align: center;
+  width: 100%;
+  min-width: 0;
+  font:
+    650 16px/1.4 "Manrope Variable",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.month-bar {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  margin-bottom: 15px;
+}
+.month-bar span {
+  font:
+    900 clamp(17px, 2vw, 22px)/1.2 "Nunito Variable",
+    sans-serif;
+  letter-spacing: -0.025em;
+  color: var(--field-text);
+}
+.month-bar span::first-letter {
+  text-transform: uppercase;
+}
+.month-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.month-days span {
+  font-size: 14px;
+  font-weight: 750;
+  color: #50675e;
+  padding-bottom: 4px;
+}
+.month-days button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+  position: relative;
+  border-radius: 12px;
+  background: var(--rest);
+  color: #51665e;
+  font: inherit;
+  font-weight: 780;
+}
+.month-days [data-state="free"] {
+  background: var(--available);
+  color: var(--day-text);
+}
+.month-days [data-state="part"] {
+  background: var(--partial);
+  color: #764b06;
+}
+.month-days [data-state="full"] {
+  background: var(--taken);
+  color: #923e26;
+}
+.month-days :is([data-state="past"], [data-state="unavailable"]) {
+  background: transparent;
+  color: #667970;
+}
+.month-days button:disabled {
+  opacity: 1;
+}
+.month-days button:disabled:is([data-state="full"], [data-state="closed"]) {
+  text-decoration: line-through;
+}
+.month-days button:enabled[aria-pressed="true"] {
+  color: white;
+  background: var(--field-text);
+  box-shadow: 0 2px 5px #133d3426;
+}
+.month-days button:enabled[aria-pressed="true"]::after {
+  position: absolute;
+  bottom: 4px;
+  content: "";
+  width: 13px;
+  height: 3px;
+  border-radius: 3px;
+  background: #a5e3bc;
+}
+.month-days button:enabled[aria-pressed="true"][data-state="part"]::after {
+  background: #ffcf56;
+}
+.month-days button:enabled[aria-pressed="true"][data-state="full"]::after {
+  background: #ffab8b;
+}
+.month-days button:enabled[aria-pressed="true"][data-state="past"]::after {
+  background: #d6ded9;
+}
+.month-grid button:enabled:hover,
+.desk .d-picker .d-icon:hover {
+  opacity: 1;
+  box-shadow: inset 0 0 0 1.5px var(--field-accent);
+}
+.calendar-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 15px;
+  margin: 16px 0 10px;
+  font-size: 13px;
+  color: #405c51;
+  font-weight: 700;
+}
+.calendar-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.calendar-key span::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #a9b5b0;
+}
+.calendar-key [data-state="free"]::before {
+  background: #66ae87;
+}
+.calendar-key [data-state="part"]::before {
+  background: #e2aa37;
+}
+.calendar-key [data-state="full"]::before {
+  background: #ed916e;
+}
+@media (max-width: 480px) {
+  .month-days {
+    gap: 3px;
+  }
+  .month-days button {
+    font-size: 15px;
+    border-radius: 10px;
+  }
+  .calendar-key {
+    gap: 6px 10px;
+    font-size: 12px;
+  }
+  .desk .d-picker {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px auto;
+    gap: 5px;
+  }
+  .desk .d-picker input[type="date"] {
+    width: 100%;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 370px) {
+  .desk .d-picker {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  .desk .d-picker .d-link {
+    grid-column: 1/-1;
+    justify-self: center;
+    min-height: 40px;
+  }
+}
+@media (min-width: 1181px) {
+  .mast .extras {
+    padding: 6px;
+    background: white;
+    border: 1px solid var(--field-edge);
+    border-radius: 17px;
+    box-shadow: var(--menu-shadow);
+  }
+  .mast .extras a {
+    padding: 10px 12px;
+    min-height: 44px;
+    border-radius: 10px;
+  }
+  .mast .extras a.current {
+    background: var(--field-soft);
+  }
+  .mast .extras a:is(:hover, :focus-visible) {
+    background: #fff2c9;
+  }
+  .mast nav .extras a::after {
+    display: none;
+  }
+}

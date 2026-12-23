@@ -1,6 +1,6 @@
 import { decide, inform } from "./decision";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { day, now, Row } from "../lib/model";
 import {
   partySpace,
@@ -10,16 +10,10 @@ import {
   timeLabel,
 } from "../lib/parties";
 import { Desk, displayDate, isLive } from "./desk";
-import { shiftDay } from "./overview";
+import { MonthGrid } from "./month-grid";
 
 type Props = { desk: Desk; date: string; pick: (date: string) => void };
 export function Month({ desk: d, date, pick }: Props) {
-  const start = date.slice(0, 7) + "-01",
-    first = new Date(start);
-  const offset = (first.getUTCDay() + 6) % 7;
-  const count = new Date(
-    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
-  ).getUTCDate();
   const s = d.list("settings")[0];
   const closed = (d.list("site")[0] || d.pub.find((r) => r.kind === "site"))
     ?.closed;
@@ -42,63 +36,17 @@ export function Month({ desk: d, date, pick }: Props) {
     }
     return "full";
   }
-  const names: Record<string, string> = {
-    past: "Минал ден",
-    part: "Частично заето",
-    full: "Няма свободен час",
-    free: "Свободно",
-  };
   return (
     <div className="hall-month">
-      <div className="desk-line">
-        <button
-          className="d-icon"
-          aria-label="Предишен месец"
-          onClick={() => pick(shiftDay(start, -1).slice(0, 7) + "-01")}
-        >
-          <ChevronLeft />
-        </button>
-        <b>
-          {first.toLocaleDateString("bg-BG", {
-            month: "long",
-            year: "numeric",
-            timeZone: "UTC",
-          })}
-        </b>
-        <button
-          className="d-icon"
-          aria-label="Следващ месец"
-          onClick={() => pick(shiftDay(start, count))}
-        >
-          <ChevronRight />
-        </button>
-      </div>
-      <div className="hall-days">
-        {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"].map((x) => (
-          <small key={x}>{x}</small>
-        ))}
-        {Array.from({ length: count }, (_, i) => {
-          const key = shiftDay(start, i),
-            state = status(key);
-          return (
-            <button
-              key={key}
-              style={!i ? { gridColumnStart: offset + 1 } : undefined}
-              className={state}
-              aria-label={displayDate(key, true) + " · " + names[state]}
-              aria-pressed={key === date}
-              onClick={() => pick(key)}
-            >
-              {i + 1}
-            </button>
-          );
-        })}
-      </div>
-      <div className="hall-key">
-        <span className="free">Свободно</span>
-        <span className="part">Частично заето</span>
-        <span className="full">Няма час</span>
-      </div>
+      <MonthGrid
+        staff
+        month={date.slice(0, 7)}
+        value={date}
+        browse={(m) => pick(m + "-01")}
+        choose={pick}
+        status={status}
+        legend={["free", "part", "full"]}
+      />
       <small>
         Цветовете показват дали има място за двучасов рожден ден за поне едно
         дете и един възрастен по телефона.

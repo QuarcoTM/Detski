@@ -1,4 +1,5 @@
 "use client";
+import { MonthGrid, type DayState } from "./month-grid";
 import { duplicateIndex, otherParties } from "../lib/party-report";
 import { decide } from "./decision";
 import { useDraft, clearDraft } from "./booking-draft";
@@ -41,8 +42,6 @@ import {
   ArrowRight,
   CakeSlice,
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   CircleCheck,
   CircleAlert,
   Clock3,
@@ -126,77 +125,17 @@ function Calendar({
   browse: (month: string) => void;
   choose: (d: string) => void;
 }) {
-  const [y, m] = month.split("-").map(Number);
-  const firstDay = new Date(y, m - 1, 1);
-  const first = (firstDay.getDay() + 6) % 7;
-  const shift = (delta: number) => {
-    const next = new Date(Date.UTC(y, m - 1 + delta, 1));
-    browse(next.toISOString().slice(0, 7));
-  };
   return (
     <div className="booking-calendar">
-      <div className="month-bar">
-        <button
-          type="button"
-          aria-label="Предишен месец"
-          disabled={month <= min.slice(0, 7)}
-          onClick={() => shift(-1)}
-        >
-          <ChevronLeft size={20} />
-        </button>
-        <span aria-live="polite">
-          {firstDay.toLocaleDateString("bg-BG", {
-            month: "long",
-            year: "numeric",
-          })}
-        </span>
-        <button
-          type="button"
-          aria-label="Следващ месец"
-          disabled={month === "9999-12"}
-          onClick={() => shift(1)}
-        >
-          <ChevronRight size={20} />
-        </button>
-      </div>
-      <div className="booking-days">
-        {"Пн Вт Ср Чт Пт Сб Нд".split(" ").map((x) => (
-          <span key={x}>{x}</span>
-        ))}
-        {Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
-          const d = month + "-" + String(i + 1).padStart(2, "0");
-          return (
-            <button
-              type="button"
-              key={d}
-              disabled={
-                d < min || dates?.[d] === "full" || dates?.[d] === "closed"
-              }
-              data-state={dates?.[d]}
-              title={
-                dates?.[d] === "full"
-                  ? "Няма свободен час"
-                  : dates?.[d] === "closed"
-                    ? "Почивен ден"
-                    : undefined
-              }
-              data-date={d}
-              aria-pressed={d === value}
-              style={{ gridColumnStart: i ? undefined : first + 1 }}
-              onClick={() => choose(d)}
-            >
-              {i + 1}
-            </button>
-          );
-        })}
-      </div>
-      {dates && (
-        <div className="calendar-key">
-          <span>Свободно</span>
-          <span>Заето</span>
-          <span>Почивен ден</span>
-        </div>
-      )}
+      <MonthGrid
+        month={month}
+        value={value}
+        earliest={min}
+        browse={browse}
+        choose={choose}
+        status={(date) => dates?.[date] as DayState | undefined}
+        legend={dates ? ["free", "full", "closed"] : []}
+      />
       {dates?.[value] && dates[value] !== "free" && value.startsWith(month) && (
         <p role="status">
           Изберете друг ден. Няма свободни часове на тази дата.

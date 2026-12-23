@@ -790,19 +790,6 @@
 .desk :is(.d-entry, .d-zone, .d-agenda-row, .d-choice):hover {
   background: #f5f9f6;
 }
-.desk
-  :is(.d-work, .d-form, .d-details, .d-find)
-  :is(input:not([type="checkbox"]), textarea, select) {
-  border-radius: 10px;
-  border: 1px solid #d7e1dc;
-  background: #fff;
-  color: var(--pine);
-  min-height: 43px;
-  padding: 10px 12px;
-  font:
-    600 14px/1.5 "Manrope Variable",
-    sans-serif;
-}
 .desk :is(.d-form, .d-manage, .d-finance) label {
   margin: 0;
   min-width: 0;
@@ -1613,9 +1600,7 @@ body:has(.d-nav.opened) {
   .desk .d-link {
     font-size: 12px;
   }
-  .desk .d-picker input {
-    padding: 8px 3px;
-  }
+
 }
 @media (max-width: 359px) {
   .d-agenda-row .d-badge:before {
@@ -1779,53 +1764,6 @@ body:has(.d-nav.opened) {
   margin: 12px auto 24px;
   text-align: center;
 }
-.hall-month b {
-  text-transform: capitalize;
-  font-size: 17px;
-}
-.hall-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 8px;
-}
-.hall-days button,
-.hall-key span {
-  background: #edf1ef;
-  color: #68736e;
-  border-radius: 10px;
-  font-weight: 800;
-  min-height: 42px;
-}
-.hall-month .free {
-  color: #15573f;
-  background: #e2f5e9;
-}
-.hall-month .part {
-  color: #80530a;
-  background: #fff0c8;
-}
-.hall-month .full {
-  color: #983b2d;
-  background: #ffebe6;
-}
-.hall-days button[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px var(--pine);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.hall-key {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 14px 0 8px;
-}
-.hall-key span {
-  font-size: 11px;
-  min-height: 0;
-  padding: 5px 8px;
-}
 .hall-blocks {
   margin-top: 12px;
 }
@@ -1858,13 +1796,6 @@ body:has(.d-nav.opened) {
   margin: 12px 0;
 }
 @media (max-width: 480px) {
-  .hall-days {
-    gap: 3px;
-  }
-  .hall-key span {
-    font-size: 10px;
-    padding: 5px;
-  }
   .hall-blocks summary {
     font-size: 13px;
   }
@@ -1915,15 +1846,6 @@ body:has(.d-nav.opened) {
   display: grid;
   gap: 8px;
   padding: 8px 0;
-}
-.party-tools textarea {
-  display: block;
-  width: 100%;
-  margin-top: 5px;
-  border: 1px solid #b6cec3;
-  border-radius: 10px;
-  padding: 10px;
-  background: white;
 }
 .party-memo {
   white-space: pre-wrap;
