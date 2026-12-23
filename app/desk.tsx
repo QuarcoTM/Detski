@@ -51,7 +51,7 @@ import { sitePath, imagePath } from "../lib/site-path";
 const groups = [
   ["Всеки ден", "home", "active", "booking", "calendar", "order", "kitchen"],
   ["Посещения и карти", "visit", "card", "voucher"],
-  ["Събития", "birthday", "event", "signup"],
+  ["Събития и участници", "birthday", "event", "signup"],
   ["Храни и напитки", "item", "category"],
   ["Маси", "table"],
   ["Склад и доставки", "stock", "movement", "recipe", "supplier"],
@@ -123,7 +123,7 @@ export const addLabels: Record<string, string> = {
   booking: "Нова резервация",
   visit: "Ново посещение",
   table: "Нова маса",
-  event: "Ново събитие",
+  event: "Създай събитие",
   stock: "Нова суровина",
   category: "Нова категория",
   item: "Нов продукт",
@@ -595,7 +595,7 @@ export function Navigation({
               {
                 visit: "Прием",
                 active: "В центъра",
-                booking: "Заявки",
+                booking: "Рождени дни",
                 table: "Маси",
               } as Record<string, string>
             )[x] || labels[x]}

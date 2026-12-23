@@ -235,6 +235,36 @@ try {
   await button("Следващ ден").click();
   await p.locator(".d-slots button").filter({ hasText: "11:00" }).click();
   await p.locator(".d-slot-note").getByText("DK-0001").waitFor();
+  const workshop = await dispatch(
+    {
+      action: "save",
+      kind: "event",
+      data: {
+        name: "Работилница",
+        date: tomorrow(),
+        time: "14:00",
+        capacity: 12,
+        price: 0,
+      },
+    },
+    "s0",
+  );
+  await dispatch({
+    action: "signup",
+    id: workshop.id,
+    email: "guest@example.test",
+  });
+  await p.reload();
+  await p.locator(".d-work").waitFor();
+  await go("event");
+  await p.locator(".d-entry").filter({ hasText: "Работилница" }).click();
+  await button("Виж записаните (1 от 12)").click();
+  await p
+    .locator(".d-entry")
+    .filter({ hasText: "guest@example.test" })
+    .waitFor();
+  assert.equal(await p.getByLabel("Филтър").inputValue(), workshop.id);
+  await fit();
   await go("item");
   await p.locator(".d-entry").first().click();
   await button("Редакция").click();

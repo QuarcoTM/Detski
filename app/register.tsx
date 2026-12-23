@@ -233,6 +233,8 @@ function summary(r: Row, d: Desk) {
       ];
     case "event":
       return [when, r.time, r.capacity + " места"];
+    case "signup":
+      return [r.email, when, ""];
     case "user":
       return [r.email, (r.points || 0) + " т.", ""];
     case "shift":
@@ -371,14 +373,20 @@ export function Register({
         !restrict ||
         !["Приключено", "Приключена", "Отказана", "Сервирана"].includes(v),
     ) || [];
-  const select =
-    k === "item"
-      ? list("category")
-      : k === "visit"
-        ? list("zone").length
-          ? list("zone")
-          : d.pub.filter((r) => r.kind === "zone")
-        : [];
+  const select: Row[] =
+    k === "signup"
+      ? d.can("event")
+        ? list("event")
+        : Array.from(
+            new Map(all.map((r) => [r.event, { ...r, id: r.event }])).values(),
+          )
+      : k === "item"
+        ? list("category")
+        : k === "visit"
+          ? list("zone").length
+            ? list("zone")
+            : d.pub.filter((r) => r.kind === "zone")
+          : [];
   const matchesStatus = (r: Row, value: string) =>
     value === "Предстоящи"
       ? isLive(r) && r.date >= day()
@@ -387,7 +395,7 @@ export function Register({
     (r) =>
       (!status ||
         matchesStatus(r, status) ||
-        [r.zone, r.category].includes(status)) &&
+        [r.zone, r.category, r.event].includes(status)) &&
       matches(r, q),
   );
   const stamp = (r: Row) => r.start || r.date || r.created || "";
@@ -458,7 +466,9 @@ export function Register({
               value={status}
               onChange={(e) => filter(e.target.value)}
             >
-              <option value="">Всички</option>
+              <option value="">
+                {k === "signup" ? "Всички събития" : "Всички"}
+              </option>
               {options.map((x) => (
                 <option key={x} value={x}>
                   {x} ({all.filter((r) => matchesStatus(r, x)).length})
@@ -467,6 +477,9 @@ export function Register({
               {select.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
+                  {k === "signup"
+                    ? " · " + x.date.split("-").reverse().join(".")
+                    : ""}
                 </option>
               ))}
             </select>
@@ -485,15 +498,20 @@ export function Register({
           <div className="d-empty">
             <Inbox size={36} />
             <b>
-              {q || status
-                ? "Няма съвпадения"
-                : page === "calendar"
-                  ? "Няма резервации за деня"
-                  : page === "kitchen"
-                    ? "Няма чакащи поръчки"
-                    : page === "active"
-                      ? "Няма активни посещения"
-                      : "Все още няма записи"}
+              {page === "signup" && !q
+                ? "Все още няма записани за " +
+                  (status ? "това събитие" : "събития на центъра")
+                : page === "event" && !q
+                  ? "Създай първото събитие на центъра от бутона горе."
+                  : q || status
+                    ? "Няма съвпадения"
+                    : page === "calendar"
+                      ? "Няма резервации за деня"
+                      : page === "kitchen"
+                        ? "Няма чакащи поръчки"
+                        : page === "active"
+                          ? "Няма активни посещения"
+                          : "Все още няма записи"}
             </b>
             {(q || status) && (
               <button

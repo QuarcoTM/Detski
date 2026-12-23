@@ -93,7 +93,7 @@ export function Overview({
         <button onClick={() => d.add("booking")}>
           <CalendarPlus />
           <span>
-            Запиши по телефона<small>За днес или за друга дата</small>
+            Запиши рожден ден<small>По телефона за днес или друга дата</small>
           </span>
           <ChevronRight />
         </button>
@@ -102,7 +102,7 @@ export function Overview({
           <span>
             {waiting ? "За потвърждение · " + waiting : "Всички резервации"}
             <small>
-              {waiting ? "Прегледай новите заявки" : "Преглед и промени"}
+              {waiting ? "Нови заявки за рожден ден" : "Рождени дни и промени"}
             </small>
           </span>
           <ChevronRight />
