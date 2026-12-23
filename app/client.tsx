@@ -1,4 +1,5 @@
 "use client";
+import { promoLabel } from "../lib/model";
 import { imagePath, sitePath } from "../lib/site-path";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -339,7 +340,7 @@ export default function Client({
                   .filter((x) => x.date >= day())
                   .map((r) => (
                     <p className="notice" key={r.id}>
-                      {r.name} · −{r.discount}% с код {r.code}
+                      {r.name} · −{promoLabel(r)} с код {r.code}
                     </p>
                   ))}
                 <Link className="more" href="/parties">

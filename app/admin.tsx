@@ -1,4 +1,5 @@
 "use client";
+import { promoLabel } from "../lib/model";
 import { catalog } from "../lib/catalog";
 import { siteFetch, sitePath } from "../lib/site-path";
 import {
@@ -63,6 +64,7 @@ const captions: Record<string, string> = {
   record: "Запис",
   elapsed: "Минути",
   seats: "Места",
+  savings: "Спестена сума",
   paid: "Капаро",
 };
 function Finance({ rows }: { rows: Rows }) {
@@ -260,6 +262,123 @@ function Finance({ rows }: { rows: Rows }) {
     </>
   );
 }
+function PromoEditor({
+  r,
+  busy,
+  submit,
+}: {
+  r: Row;
+  busy: boolean;
+  submit: (v: object) => void;
+}) {
+  const [unit, setUnit] = useState(r.discountUnit || "percent");
+  const [amount, change] = useState(String(r.discount ?? ""));
+  const [code, setCode] = useState(r.code || "");
+  const euros = unit === "eur";
+  const value = Number(amount.replace(",", "."));
+  return (
+    <form
+      className="d-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit({
+          ...Object.fromEntries(new FormData(e.currentTarget)),
+          id: r.id,
+          discount: value,
+          discountUnit: unit,
+        });
+      }}
+    >
+      <label className="d-wide">
+        Промокод
+        <input
+          name="code"
+          required
+          maxLength={200}
+          placeholder="Например PARTY10"
+          pattern=".*\S.*"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <small>Клиентът въвежда този код при резервация.</small>
+      </label>
+      <fieldset className="d-wide">
+        <legend className="font-bold">Каква отстъпка да дадем?</legend>
+        <div className="promo-units">
+          {[
+            ["percent", "Процент (%)"],
+            ["eur", "Сума в евро (€)"],
+          ].map(([key, text]) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={unit === key}
+              onClick={() => setUnit(key)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <label className="d-wide">
+        {euros ? "Сума в евро" : "Процент от общата цена"}
+        <input
+          name="discount"
+          type="text"
+          inputMode="decimal"
+          pattern="[0-9]+([.,][0-9]{1,2})?"
+          title="Например 10 или 10,50"
+          required
+          placeholder="Например 10"
+          value={amount}
+          onChange={(e) => change(e.target.value)}
+        />
+      </label>
+      <div className="d-tip d-wide" aria-live="polite">
+        {!amount
+          ? euros
+            ? "Въведете 10 за отстъпка от 10 € от цялата резервация."
+            : "Въведете 10 за 10% отстъпка от цялата резервация."
+          : !(value > 0)
+            ? "Въведете положително число."
+            : !euros && value > 100
+              ? "Максималната отстъпка е 100%."
+              : "При сметка от 80 € клиентът плаща " +
+                money(
+                  Math.max(0, euros ? 80 - value : 80 * (1 - value / 100)),
+                ) +
+                "."}
+      </div>
+      <label className="d-wide">
+        Валиден до (включително)
+        <input type="date" name="date" required defaultValue={r.date || ""} />
+        <small>Важи датата на заявката, дори празникът да е по-късно.</small>
+      </label>
+      <label className="d-wide">
+        Заглавие на сайта (по избор)
+        <input
+          name="name"
+          maxLength={200}
+          defaultValue={r.name || ""}
+          placeholder="Отстъпка за рожден ден"
+        />
+      </label>
+      <label className="d-wide">
+        <input type="checkbox" name="hidden" defaultChecked={!!r.hidden} />
+        Спри кода и го скрий от сайта
+      </label>
+      <input type="hidden" name="order" value={r.order ?? 0} />
+      <div className="d-save d-wide">
+        <button
+          className="d-button"
+          disabled={busy || !(value > 0) || (!euros && value > 100)}
+        >
+          Запази
+        </button>
+      </div>
+    </form>
+  );
+}
 function Editor({
   r,
   rows,
@@ -276,6 +395,7 @@ function Editor({
     [zone, pickZone] = useState(
       rows.find((x) => x.kind === "zone" && !x.hidden)?.id,
     );
+  if (k === "promo") return <PromoEditor r={r} busy={busy} submit={submit} />;
   const selectedZone = rows.find((x) => x.kind === "zone" && x.id === zone);
   const occupied = rows
     .filter((x) => x.kind === "visit" && !x.end && x.zone === zone)
@@ -555,6 +675,7 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
   const values = Object.entries(r).filter(
     ([a, b]) =>
       ![
+        "discountUnit",
         "token",
         "secret",
         "request",
@@ -575,6 +696,8 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
       (fields[k]?.[a] || captions[a]),
   );
   function format(a: string, b: any) {
+    if (k === "promo" && a === "discount") return promoLabel(r);
+    if (a === "savings") return money(b);
     if (typeof b === "boolean") return b ? "Да" : "Не";
     if (rel.includes(a))
       return [...rows, ...pub].find((x) => x.id === b)?.name || b;

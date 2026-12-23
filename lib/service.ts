@@ -300,6 +300,26 @@ export async function login(a: any, issue?: (token: string) => void) {
 function validate(k: string, input: any, rows: Rows) {
   check(Object.hasOwn(fields, k));
   const r: Row = { kind: k, id: input.id || id() };
+  if (k === "promo") {
+    input = { ...input, discountUnit: input.discountUnit ?? "percent" };
+    check(
+      ["percent", "eur"].includes(input.discountUnit),
+      "Изберете процент или сума в евро.",
+    );
+    const value = Number(input.discount);
+    check(
+      Number.isFinite(value) &&
+        value > 0 &&
+        value <= 1e7 &&
+        price(value) === value,
+      "Въведете положителна отстъпка с до два знака след запетаята.",
+    );
+    check(
+      input.discountUnit === "eur" || value <= 100,
+      "Процентът не може да надвишава 100%.",
+    );
+    if (!input.name?.trim()) input.name = "Отстъпка за рожден ден";
+  }
   for (const key of Object.keys(fields[k])) {
     const v = input[key];
     if (bool.includes(key)) r[key] = !!v;
@@ -319,7 +339,9 @@ function validate(k: string, input: any, rows: Rows) {
           "deposit",
           "min",
           "balance",
-        ].includes(key) || Number.isInteger(r[key]),
+        ].includes(key) ||
+          (k === "promo" && key === "discount") ||
+          Number.isInteger(r[key]),
       );
       if (
         ["capacity", "step", "minutes", "parallel", "count", "tables"].includes(
@@ -332,7 +354,7 @@ function validate(k: string, input: any, rows: Rows) {
         ["partyPrice", "fee"].includes(key)
       )
         check(price(r[key]) === r[key], "Цените са с точност до цент.");
-      if (key === "discount") check(r[key] <= 100);
+      if (key === "discount" && k !== "promo") check(r[key] <= 100);
     } else {
       const t = (r[key] = z
         .string()
@@ -376,11 +398,10 @@ function validate(k: string, input: any, rows: Rows) {
   if (k === "promo") {
     str(r.code);
     check(
-      r.discount <= 100 &&
-        !rows.some(
-          (x) => x.kind === "promo" && x.id !== r.id && x.code === r.code,
-        ),
-      "Проверете промокода и процента.",
+      !rows.some(
+        (x) => x.kind === "promo" && x.id !== r.id && x.code === r.code,
+      ),
+      "Този промокод вече съществува.",
     );
   }
   if (k === "shift") check(r.end > r.start);
@@ -734,10 +755,19 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
             (x) => !x.hidden && x.date >= day() && x.code === a.code,
           );
         check(!a.code || promo, "Невалиден промокод.");
-        const total = price(
-          lines.reduce((sum, x) => sum + x.sum, 0) *
-            (1 - (promo?.discount || 0) / 100),
+        const subtotal = lines.reduce(
+          (sum, x) => sum + Math.round(x.sum * 100),
+          0,
         );
+        const total =
+          (promo?.discountUnit === "eur"
+            ? Math.max(0, subtotal - Math.round(promo.discount * 100))
+            : Math.round(
+                (subtotal *
+                  (10000 - Math.round((promo?.discount || 0) * 100))) /
+                  10000,
+              )) / 100;
+        const savings = price(subtotal / 100 - total);
         const active = all("booking").filter(
           (r) =>
             r.date === d &&
@@ -770,6 +800,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         if (action === "slots")
           return {
             slots,
+            savings,
             total,
             lines,
             notice: s.notice,
@@ -813,6 +844,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           cart: a.cart,
           lines,
           code: a.code,
+          ...(promo ? { savings } : {}),
           total,
           status: "Нова",
           name: a.name.trim(),

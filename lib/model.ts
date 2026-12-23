@@ -154,7 +154,7 @@ export const fields: Record<string, Record<string, string>> = {
   faq: { name: "Въпрос", text: "Отговор" },
   legal: { name: "Заглавие", text: "Съдържание" },
   holiday: { date: "Дата", open: "Начало", close: "Край", closed: "Затворено" },
-  promo: { name: "Оферта", code: "Код", discount: "Процент", date: "До" },
+  promo: { name: "Заглавие", code: "Промокод", discountUnit: "Вид отстъпка", discount: "Отстъпка", date: "Валиден до" },
   category: { name: "Категория", type: "Тип" },
   item: {
     name: "Продукт",
@@ -272,3 +272,5 @@ export function cost(v: Row, end = Date.now()) {
     left: (v.credit || t.minutes) - elapsed,
   };
 }
+
+export const promoLabel = (r:Row) => r.discountUnit==="eur" ? Number(r.discount).toLocaleString("bg-BG",{maximumFractionDigits:2})+" €" : r.discount+"%";

@@ -277,6 +277,18 @@ try {
   }
   await button("Запази").click();
   await dialog.waitFor({ state: "hidden" });
+  await button("Нов промокод").click();
+  await button("Сума в евро (€)").click();
+  await dialog.locator("[name=code]").fill("EURO10");
+  await dialog.locator("[name=discount]").fill("10");
+  await dialog.locator("[name=date]").fill(day());
+  await fit();
+  await button("Запази").click();
+  await dialog.waitFor({ state: "hidden" });
+  const fixed = (await records()).find(
+    (r) => r.kind === "promo" && r.code === "EURO10",
+  );
+  assert.equal(fixed.discountUnit, "eur");
   const promo = (await records()).find(
     (r) => r.kind === "promo" && r.code === "TEST10",
   );
@@ -289,6 +301,31 @@ try {
     adults: 1,
     code: "TEST10",
   };
+  const euro = { ...quote, code: "EURO10", date: "2099-06-11" };
+  const subtotal = await dispatch({
+    ...euro,
+    kids: 10,
+    cart: { i4: 5, i13: 5 },
+  });
+  assert.equal(subtotal.total, 67.5);
+  assert.equal(subtotal.savings, 10);
+  assert.equal((await dispatch(euro)).total, 0);
+  assert.equal(
+    (await dispatch({ ...euro, byPhone: true, kids: 4 }, "s2")).total,
+    0,
+  );
+  const saved = await dispatch({
+    ...euro,
+    action: "book",
+    name: "Test User",
+    phone: "0881234567",
+    email: "test@example.test",
+    request: randomUUID(),
+    kids: 8,
+    time: "10:00",
+    total: 6,
+  });
+  assert.equal(saved.total, 6);
   const updatePromo = (patch) =>
     dispatch(
       { action: "save", kind: "promo", data: { ...promo, ...patch } },
@@ -325,6 +362,8 @@ try {
   await input.fill("WRONG");
   await p.getByText("Невалиден промокод.").first().waitFor();
   assert.ok(await button("Продължи").isDisabled());
+  await input.fill("EURO10");
+  await p.getByText("Спестявате 10.00 €").waitFor();
   await input.fill("TEST10");
   await p.locator(".mobile-total").getByText("9.00 €").waitFor();
   await button("Продължи").click();

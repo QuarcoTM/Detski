@@ -1094,6 +1094,7 @@ export function Birthday({
                 украса уточнете предварително с нас.
               </p>
               {input("code", "Промокод (по избор)")}
+              {quote?.savings>0&&<p role="status">Спестявате {money(quote.savings)}</p>}
               {site?.mailEnabled ? (
                 <label>
                   <input
@@ -1133,6 +1134,7 @@ export function Birthday({
                 {data.date.split("-").reverse().join(".")} · {data.time}–
                 {slot?.endTime} ч. · {guests} гости
               </p>
+              {quote?.savings>0&&<p>Промокод {data.code} · −{money(quote.savings)}</p>}
               {quote && <h3>Общо {money(quote.total)}</h3>}
               <p>
                 Заявката подлежи на потвърждение. Промени и отказ до{" "}
