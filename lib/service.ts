@@ -411,7 +411,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         current = actorInfo?.role ? actorInfo : undefined,
         access = rights(current?.role || "");
       const can = (k: string) => access.includes(k);
-      const audit = async (k: string, i: string) =>
+      const audit = async (k: string, i: string, detail = "", memo = "") =>
         save({
           kind: "audit",
           id: id(),
@@ -419,6 +419,8 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           actor: current?.email || "Гост",
           action,
           target: k,
+          ...(detail ? { detail } : {}),
+          ...(memo ? { memo } : {}),
           record: i,
         });
       const s = all("settings")[0],
@@ -509,6 +511,14 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
       }
       if (action === "admin") {
         check(access.length, "Нямате достъп.");
+        const journals = new Map<string, Rows>();
+        if (can("booking"))
+          for (const entry of all("audit")) {
+            if (entry.target !== "booking") continue;
+            const history = journals.get(entry.record) || [];
+            history.push(entry);
+            journals.set(entry.record, history);
+          }
         const records = rows.flatMap((r) => {
           if (r.kind === "holiday" && can("booking") && !r.hidden) return [r];
           if (r.kind === "settings" && can("booking") && !can("settings")) {
@@ -541,7 +551,19 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           if (r.kind === "settings" && can("settings"))
             return [{ ...r, partyPrice: r.partyPrice ?? PLAY_PRICE }];
           if (r.kind === "booking" && can("booking")) {
-            const copy = { ...r };
+            const copy: Row = {
+              ...r,
+              timeline: (journals.get(r.id) || []).map(
+                ({ id, created, actor, action, detail, memo }) => ({
+                  id,
+                  created,
+                  actor,
+                  action,
+                  detail,
+                  memo,
+                }),
+              ),
+            };
             for (const key of ["secret", "request", "invitation", "checkout"])
               delete copy[key];
             return [copy];
@@ -660,7 +682,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         r.status = "Отказана";
         delete r.invitation;
         await save(r);
-        await audit("booking", r.id);
+        await audit("booking", r.id, "Отказ от клиента");
         return privateBooking(r);
       }
       if (action === "slots" || action === "book" || action === "month") {
@@ -875,7 +897,35 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
             status: "Заявка за обработка",
             created: now(),
           });
-        await audit("booking", r.id);
+        await audit(
+          "booking",
+          r.id,
+          (old
+            ? "Промяна от клиента"
+            : phoneBooking
+              ? "Записана по телефона"
+              : "Онлайн заявка") +
+            " · " +
+            r.date.split("-").reverse().join(".") +
+            " · " +
+            r.time +
+            " · " +
+            duration +
+            " ч. · " +
+            kids +
+            " деца, " +
+            adults +
+            " възрастни · " +
+            total.toFixed(2) +
+            " €" +
+            (lines.length > 1
+              ? " · " +
+                lines
+                  .slice(1)
+                  .map((l) => l.qty + " × " + l.name)
+                  .join(", ")
+              : ""),
+        );
         return privateBooking(r);
       }
       if (action === "table" || action === "order") {
@@ -954,6 +1004,36 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         await audit(r.kind, r.id);
         return {};
       }
+      if (action === "staffNote" || action === "cashDeposit") {
+        check(can("booking"), "Нямате право за тази операция.");
+        const r = get("booking", a.id);
+        if (action === "staffNote") {
+          const memo = z.string().trim().min(1).max(700).parse(a.memo);
+          await audit("booking", r.id, "Бележка за екипа", memo);
+        } else {
+          check(
+            r.status === "Потвърдена" && !r.paid && !r.checkout,
+            "Проверете статуса и полученото капаро.",
+          );
+          const amount = z.coerce
+            .number()
+            .positive()
+            .max(r.total)
+            .parse(a.amount);
+          check(
+            price(amount) === amount && a.expected === r.total,
+            "Проверете сумата и актуалната цена.",
+          );
+          await save({ ...r, paid: amount });
+          await income("Рожден ден", amount, r.id);
+          await audit(
+            "booking",
+            r.id,
+            "Получено капаро на място · " + amount.toFixed(2) + " €",
+          );
+        }
+        return {};
+      }
       if (action === "manage") {
         check(can("booking"));
         const r = get("booking", a.id);
@@ -965,6 +1045,12 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           !["Отказана", "Приключена"].includes(r.status) &&
             ["Нова", "Потвърдена", "Отказана", "Приключена"].includes(a.status),
         );
+        if (r.paid)
+          check(
+            a.status !== "Нова" &&
+              (a.status !== "Отказана" || a.acknowledgePaid === r.paid),
+            "Има получено капаро. Потвърдете отказа отделно.",
+          );
         if (["Отказана", "Приключена"].includes(a.status)) delete r.invitation;
         if (a.status === "Приключена") {
           check(r.status === "Потвърдена");
@@ -985,7 +1071,14 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           tables: number(a.tables, 1, s.tables),
           private: !!a.private,
         });
-        await audit(r.kind, r.id);
+        await audit(
+          r.kind,
+          r.id,
+          a.status +
+            " · маси " +
+            a.tables +
+            (a.private ? " · частно събитие" : " · обща зала"),
+        );
         return {};
       }
       if (action === "finish") {

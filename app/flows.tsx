@@ -1,4 +1,5 @@
 "use client";
+import { useDraft, clearDraft } from "./booking-draft";
 import {
   bookingLookupCode,
   phoneIssue,
@@ -407,6 +408,13 @@ export function Birthday({
     [record, show] = useState<Row>(),
     [search, lookup] = useState(track);
   const { run, busy, notice, set: message } = useTask();
+  const draft = useDraft(
+    !byPhone && !track && !record && !data.secret,
+    data,
+    step,
+    rows,
+    onlineMin,
+  );
   const edit = (o: object) => set({ ...data, ...o });
   const [browsing, browse] = useState("");
   const displayedMonth =
@@ -676,6 +684,12 @@ export function Birthday({
         <p>
           {record.kids} деца и {record.adults} възрастни · {record.duration} ч.
         </p>
+        {record.paid > 0 && active && (
+          <p>
+            Получено капаро · {money(record.paid)} · Остават{" "}
+            {money(record.total - record.paid)}. За промени се свържете с екипа.
+          </p>
+        )}
         {record.lines.map((l: Row) => (
           <p key={l.name}>
             {l.name} × {l.qty}
@@ -699,7 +713,11 @@ export function Birthday({
             <>
               <button
                 onClick={() => {
-                  set({ ...record, code: undefined, request: crypto.randomUUID() });
+                  set({
+                    ...record,
+                    code: undefined,
+                    request: crypto.randomUUID(),
+                  });
                   browse("");
                   message("");
                   show(undefined);
@@ -805,6 +823,53 @@ export function Birthday({
       </>
     );
   };
+  if (draft.saved && !byPhone && !track) {
+    const pending = draft.saved;
+    return (
+      <>
+        <h1>Запази рожден ден</h1>
+        <div className="panel" role="region" aria-label="Започната резервация">
+          <h2>Да продължим ли?</h2>
+          <p>
+            {[
+              pending.date.split("-").reverse().join("."),
+              pending.time,
+              childCount(pending.kids),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <p>
+            Пазим избора за 24 часа на това устройство без лични данни. Часът
+            още не е запазен.
+          </p>
+          <div className="chips">
+            <button
+              className="btn"
+              onClick={() => {
+                const value = draft.restore();
+                if (value) {
+                  set(value.data);
+                  next(value.step);
+                }
+              }}
+            >
+              Продължи резервацията
+            </button>
+            <button
+              className="chip"
+              onClick={() => {
+                draft.dismiss();
+                next(0);
+              }}
+            >
+              Започни отначало
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <div className="line">
@@ -880,6 +945,7 @@ export function Birthday({
                 browse={browse}
                 choose={(date) => {
                   browse("");
+                  draft.markDate();
                   edit({ date });
                 }}
               />
@@ -1197,6 +1263,7 @@ export function Birthday({
                       reception(r.personalCode);
                       return;
                     }
+                    if (!data.secret) clearDraft(data.request);
                     show(r);
                     history.replaceState(
                       null,
@@ -1636,18 +1703,22 @@ export function StaffLogin() {
         <div className="chips">
           <button disabled={busy}>Вход</button>
         </div>
-          <button
-            type="button"
-            className="more"
-            onClick={() => {
-              requestReset(true);
-              msg("");
-            }}
-          >
-            Забравена парола?
-          </button>
+        <button
+          type="button"
+          className="more"
+          onClick={() => {
+            requestReset(true);
+            msg("");
+          }}
+        >
+          Забравена парола?
+        </button>
         {notice}
       </form>
     );
-  return <Link className="btn" href="/admin">Към управлението</Link>;
+  return (
+    <Link className="btn" href="/admin">
+      Към управлението
+    </Link>
+  );
 }

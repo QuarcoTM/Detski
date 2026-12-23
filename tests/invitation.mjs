@@ -1,4 +1,5 @@
 import { chromium, webkit } from "playwright";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { dispatch } from "../lib/service.ts";
 import { catalog } from "../lib/catalog.ts";
@@ -24,6 +25,20 @@ const browser = process.env.WEBKIT
     });
 try {
   const p = await browser.newPage();
+  await p.addInitScript(() => {
+    Object.defineProperty(navigator, "canShare", {
+      value: ({ files }) => files.length === 1,
+    });
+    Object.defineProperty(navigator, "share", {
+      value: async (data) => {
+        window.shareResult = [
+          Object.keys(data),
+          data.files[0].name,
+          data.files[0].size,
+        ];
+      },
+    });
+  });
   const errors = [];
   let submissions = 0;
   const origin = "https://quarcotm.github.io/Detski/";
@@ -105,6 +120,8 @@ try {
     await p.locator('[data-time="10:00"]').click();
     const advance = () => p.getByRole("button", { name: "Продължи" }).click();
     await advance();
+    await p.goto(origin + "birthday/");
+    await p.getByText("Продължи резервацията", { exact: true }).click();
     await p.getByLabel("Искам дигитална покана").check();
     await advance();
     assert.equal(
@@ -128,6 +145,10 @@ try {
     await shot("invite" + width);
     await advance();
     await advance();
+    assert.doesNotMatch(
+      await p.evaluate(() => localStorage.getItem("detski.birthday.draft.v1")),
+      /Дара|invitation|secret/,
+    );
     const sent = submissions;
     assert.deepEqual(
       await p
@@ -256,6 +277,23 @@ try {
     await shot("receipt" + width);
     assert.equal(await p.locator('a[download="pokana.png"]').count(), 1);
     assert.ok((await image.getAttribute("src")).startsWith("blob:"));
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem("detski.birthday.draft.v1")),
+      null,
+    );
+    const dl = p.waitForEvent("download");
+    await p.locator('a[download="pokana.png"]').click();
+    const file = await dl;
+    assert.equal(file.suggestedFilename(), "pokana.png");
+    const png = await readFile(await file.path());
+    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.equal(png.readUInt32BE(16), 1080);
+    await p.locator(".invitation-preview button").click();
+    assert.deepEqual(await p.evaluate(() => window.shareResult), [
+      ["files"],
+      "pokana.png",
+      png.length,
+    ]);
     p.once("dialog", (d) => d.accept());
     await p.getByRole("button", { name: "Откажи", exact: true }).click();
     await p.getByText("Резервация · Отказана").waitFor();

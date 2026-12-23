@@ -1,3 +1,4 @@
+import { DailyPlan } from "./party-desk";
 import { Month, Blocks } from "./hall-calendar";
 import { useState } from "react";
 import {
@@ -105,7 +106,7 @@ function Hall({
       {d.page === "calendar" && (
         <>
           <Month desk={d} date={date} pick={pick} />
-          <h3>{displayDate(date, true)}</h3>
+          <DailyPlan rows={active} date={date} />
           <Blocks desk={d} date={date} h={h} />
         </>
       )}

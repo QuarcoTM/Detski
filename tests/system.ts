@@ -847,3 +847,52 @@ test("online requests queue separate guest and staff notifications only once", a
     );
   });
 });
+test("staff-only notes, one on-site deposit and accurate settlement", async () => {
+  const b = await dispatch({
+    action: "book",
+    name: "Guest",
+    date: "2099-07-26",
+    time: "11:00",
+    duration: 2,
+    kids: 5,
+    adults: 2,
+    total: 10,
+    phone: "0881234567",
+    email: "guest@example.test",
+    request: randomUUID(),
+  });
+  const id = b.id;
+  const deposit = { action: "cashDeposit", id, expected: 10, amount: 3.75 };
+  const note = { action: "staffNote", id, memo: "До прозореца" };
+  await assert.rejects(dispatch(note));
+  await assert.rejects(dispatch(note, "s5"));
+  await assert.rejects(dispatch(deposit, "s2"));
+  await dispatch(note, "s2");
+  const tracked = () => dispatch({ action: "track", secret: b.secret });
+  assert.doesNotMatch(
+    JSON.stringify(await tracked()),
+    /прозореца|timeline|staffNote/,
+  );
+  const rec = (await records()).find((x: any) => x.id === id);
+  assert.ok(rec.timeline.some((x: any) => x.memo === note.memo));
+  const manage = (status: string) =>
+    owner("manage", { id, status, tables: 2, private: false });
+  await manage("Потвърдена");
+  for (const amount of [0, -1, 12, 1.255])
+    await assert.rejects(dispatch({ ...deposit, amount }, "s2"));
+  await assert.rejects(dispatch(deposit, "s5"));
+  const attempts = await Promise.allSettled([
+    dispatch(deposit, "s2"),
+    dispatch(deposit, "s2"),
+  ]);
+  assert.equal(attempts.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal((await tracked()).paid, 3.75);
+  await assert.rejects(dispatch({ action: "cancel", secret: b.secret }));
+  await assert.rejects(manage("Отказана"));
+  await manage("Приключена");
+  await assert.rejects(manage("Приключена"));
+  const income = (await records()).filter(
+    (r: any) => r.kind === "income" && r.name === id,
+  );
+  assert.deepEqual(income.map((x: any) => x.price).sort(), [3.75, 6.25]);
+});

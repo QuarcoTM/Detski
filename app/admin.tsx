@@ -1,4 +1,5 @@
 "use client";
+import { PartyDesk } from "./party-desk";
 import { BookingAlert, AlertOptions } from "./booking-alerts";
 import { catalog } from "../lib/catalog";
 import { siteFetch, sitePath } from "../lib/site-path";
@@ -557,6 +558,7 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
   const values = Object.entries(r).filter(
     ([a, b]) =>
       ![
+        "paid",
         "token",
         "secret",
         "request",
@@ -626,8 +628,20 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
           key={r.status + r.tables + String(r.private)}
           onSubmit={(e) => {
             e.preventDefault();
-            if (confirm("Запазване на промените по резервацията?"))
+            const cancelling =
+              r.paid &&
+              new FormData(e.currentTarget).get("status") === "Отказана";
+            if (
+              confirm(
+                cancelling
+                  ? "Отказ с получено капаро " +
+                      money(r.paid) +
+                      "? То не се връща автоматично."
+                  : "Запазване на промените по резервацията?",
+              )
+            )
               change("manage", {
+                acknowledgePaid: cancelling ? r.paid : undefined,
                 id: r.id,
                 ...Object.fromEntries(new FormData(e.currentTarget)),
               });
@@ -637,7 +651,7 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
             Статус
             <select name="status" defaultValue={r.status}>
               {[
-                "Нова",
+                ...(r.paid ? [] : ["Нова"]),
                 "Потвърдена",
                 "Отказана",
                 ...(r.status === "Потвърдена" ? ["Приключена"] : []),
@@ -666,6 +680,7 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
           </button>
         </form>
       )}
+      {k === "booking" && <PartyDesk r={r} d={d} />}
       {k === "visit" && !r.end && (
         <div className="d-tip">
           <div className="desk-line">

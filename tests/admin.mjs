@@ -231,8 +231,49 @@ try {
     (await records()).find((r) => r.kind === "booking").status,
     "Потвърдена",
   );
+  async function reopen() {
+    await button("Глобално търсене").click();
+    await dialog.locator("input").fill("DK-0001");
+    await dialog.getByText("DK-0001", { exact: false }).click();
+  }
+  await reopen();
+  await dialog.getByText("Добави вътрешна бележка").click();
+  await dialog.locator("textarea").fill("До прозореца");
+  await button("Добави бележка").click();
+  await dialog.waitFor({ state: "hidden" });
+  await reopen();
+  await dialog
+    .locator(".party-memo")
+    .getByText(/прозореца/)
+    .waitFor();
+  await dialog.getByText("Отбележи капаро на място").click();
+  await dialog.locator("[name=amount]").fill("3.50");
+  await button("Потвърди капарото").click();
+  await dialog.waitFor({ state: "hidden" });
+  await reopen();
+  await dialog.getByText(/Остатък · 4.50/).waitFor();
+  await p.evaluate(() => {
+    const append = document.body.append.bind(document.body);
+    document.body.append = (...args) => {
+      append(...args);
+      const frame = args[0];
+      if (frame instanceof HTMLIFrameElement)
+        frame.contentWindow.print = () => {
+          window.printed = frame.contentDocument.body.innerText;
+          frame.remove();
+        };
+    };
+  });
+  await button("План за печат").click();
+  const printed = await p.evaluate(() => window.printed);
+  assert.match(printed, /прозореца/);
+  assert.doesNotMatch(printed, /0881234567|@example/);
+  await fit();
+  await close();
   await go("calendar");
   await button("Следващ ден").click();
+  await button("Отпечатай деня").click();
+  assert.match(await p.evaluate(() => window.printed), /DK-0001/);
   await p.locator(".d-slots button").filter({ hasText: "11:00" }).click();
   await p.locator(".d-slot-note").getByText("DK-0001").waitFor();
   await p.locator(".hall-blocks summary").click();

@@ -463,6 +463,9 @@ try {
         "catalog request(s)",
       );
       await checkVisit();
+      await p.goto(site + "birthday/");
+      await p.getByRole("button", { name: "Започни отначало" }).click();
+      await p.locator(".booking-calendar").waitFor();
     }
     if (path === "admin/") assert.match(p.url(), /profile/);
     if (path === "parties/" || path === "birthday/")

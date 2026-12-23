@@ -1,3 +1,4 @@
+import { DailyPlan } from "./party-desk";
 import {
   ArrowUpRight,
   ArrowRight,
@@ -108,6 +109,7 @@ export function Overview({
           <ChevronRight />
         </button>
       </div>
+      <DailyPlan rows={bookings} date={today} />
       <div className="d-box">
         <div className="desk-line">
           <h2>Предстоящи рождени дни</h2>

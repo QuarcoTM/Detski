@@ -1879,3 +1879,55 @@ body:has(.d-nav.opened) {
   width: max-content;
   box-shadow: 0 6px 20px #0002;
 }
+.party-day,
+.party-tools {
+  padding: 18px;
+  border: 1px solid #d6e5de;
+  background: #f2f8f4;
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+.party-day h3,
+.party-day p,
+.party-tools p {
+  margin: 0;
+}
+.party-day small,
+.party-tools small {
+  display: block;
+  color: #506960;
+}
+.party-tools details {
+  border-top: 1px solid #d6e5de;
+  padding: 4px 0;
+}
+.party-tools summary {
+  font-weight: 700;
+  cursor: pointer;
+  padding: 10px 0;
+}
+.party-tools form,
+.party-tools details > div {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+}
+.party-tools textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  border: 1px solid #b6cec3;
+  border-radius: 10px;
+  padding: 10px;
+  background: white;
+}
+.party-memo {
+  white-space: pre-wrap;
+  background: #fff3ce;
+  padding: 12px;
+  border-radius: 10px;
+}
