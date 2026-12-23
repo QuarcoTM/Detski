@@ -1,4 +1,5 @@
 "use client";
+import { BookingAlert, AlertOptions } from "./booking-alerts";
 import { catalog } from "../lib/catalog";
 import { siteFetch, sitePath } from "../lib/site-path";
 import {
@@ -608,8 +609,7 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
         <div className="d-contacts">
           {r.phone && (
             <a href={"tel:" + r.phone}>
-              <Phone size={16} />
-              {r.phone}
+              <Phone size={16} /> Обади се · {r.phone}
             </a>
           )}
           {r.email && (
@@ -949,6 +949,14 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
             });
         }}
       />
+      {can("booking") && (
+        <BookingAlert
+          key={data.current.id}
+          rows={rows}
+          user={data.current.id}
+          open={() => go("booking", "Нова")}
+        />
+      )}
       <div className="d-work" inert={mobile}>
         <div className="d-heading">
           <div>
@@ -1012,7 +1020,12 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
       {modal && (
         <Modal key={modal} heading={heading} mode={modal} close={close}>
           {notice && <div className="d-error">{notice}</div>}
-          {modal === "alerts" && <Alerts desk={d} />}
+          {modal === "alerts" && (
+            <>
+              {can("booking") && <AlertOptions user={data.current.id} />}
+              <Alerts desk={d} />
+            </>
+          )}
           {modal === "search" && <Finder desk={d} query={query} set={search} />}
           {modal === "detail" &&
             (selected ? (

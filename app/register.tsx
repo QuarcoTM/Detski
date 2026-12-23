@@ -1,3 +1,4 @@
+import { Month, Blocks } from "./hall-calendar";
 import { useState } from "react";
 import {
   Search,
@@ -12,6 +13,8 @@ import { Row, day, money, cost, labels, stages, fields } from "../lib/model";
 import { imagePath } from "../lib/site-path";
 import {
   bookableSeats,
+  hallBlocks,
+  overlaps,
   partySpace,
   timeLabel,
   childCount,
@@ -64,7 +67,11 @@ function Hall({
   const active = d.list("booking").filter((r) => r.date === date && isLive(r));
   const [slot, choose] = useState<number>();
   if (!s) return null;
-  const closed = h.closed || d.pub.find((r) => r.kind === "site")?.closed;
+  const closed =
+    h.closed ||
+    (d.list("site")[0] || d.pub.find((r) => r.kind === "site"))?.closed;
+  const blocks = hallBlocks(s, date);
+
   return (
     <div className="d-box d-hall">
       <div className="desk-line">
@@ -95,6 +102,13 @@ function Hall({
           </button>
         </div>
       </div>
+      {d.page === "calendar" && (
+        <>
+          <Month desk={d} date={date} pick={pick} />
+          <h3>{displayDate(date, true)}</h3>
+          <Blocks desk={d} date={date} h={h} />
+        </>
+      )}
       <p className="d-hint">
         {s.capacity} места · {s.reserve} за свободни посетители · {s.tables}{" "}
         маси · До {s.parallel} празненства едновременно
@@ -107,7 +121,8 @@ function Hall({
             {Array.from({ length: (h.close - h.open) * 2 }, (_, i) => {
               const t = h.open * 60 + i * 30,
                 space = partySpace(active, t, t + 30, s),
-                available = bookableSeats(space);
+                blocked = blocks.some((x) => overlaps(x, t, t + 30)),
+                available = blocked ? 0 : bookableSeats(space);
               const count = active.filter(
                 (r) => r.begin <= t && r.finish > t,
               ).length;
@@ -119,7 +134,13 @@ function Hall({
                   onClick={() => choose(t === slot ? undefined : t)}
                 >
                   {timeLabel(t)}
-                  <small>{available ? available + " места" : "Заето"}</small>
+                  <small>
+                    {blocked
+                      ? "Блокирано"
+                      : available
+                        ? available + " места"
+                        : "Заето"}
+                  </small>
                 </button>
               );
             })}
@@ -135,6 +156,8 @@ function Hall({
                 {timeLabel(slot)} – {timeLabel(slot + 30)}
               </b>
               {(() => {
+                if (blocks.some((x) => overlaps(x, slot, slot + 30)))
+                  return "Блокирано за рождени дни";
                 const arr = active.filter(
                   (x) => x.begin <= slot && x.finish > slot,
                 );
@@ -444,7 +467,7 @@ export function Register({
   return (
     <>
       {["calendar", "table"].includes(page) && (
-        <Hall desk={d} date={date} pick={pick} />
+        <Hall key={date} desk={d} date={date} pick={pick} />
       )}
       <div className={"d-register" + (!grid ? " d-box" : "")}>
         <div className="d-controls">

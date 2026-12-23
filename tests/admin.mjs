@@ -235,6 +235,19 @@ try {
   await button("Следващ ден").click();
   await p.locator(".d-slots button").filter({ hasText: "11:00" }).click();
   await p.locator(".d-slot-note").getByText("DK-0001").waitFor();
+  await p.locator(".hall-blocks summary").click();
+  await p.locator(".hall-blocks [name=begin]").selectOption("900");
+  await p.locator(".hall-blocks [name=finish]").selectOption("960");
+  await button("Блокирай периода").click();
+  await button("Освободи").waitFor();
+  await p
+    .locator(".d-slots button")
+    .filter({ hasText: "15:00" })
+    .getByText("Блокирано")
+    .waitFor();
+  await fit();
+  await button("Освободи").click();
+  await button("Освободи").waitFor({ state: "detached" });
   const workshop = await dispatch(
     {
       action: "save",

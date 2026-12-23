@@ -762,3 +762,88 @@ test("cancellation, resaving, rollback and DK-9999 rollover", async () => {
   );
   await dispatch({ action: "cancel", secret: next.secret });
 });
+test("calendar holds cover whole overlapping intervals, are reversible and serialize with reservations", async () => {
+  const date = "2099-07-14",
+    b = {
+      date,
+      time: "10:00",
+      duration: 2,
+      kids: 5,
+      adults: 1,
+      name: "Guest",
+      phone: "0881234567",
+      email: "guest@example.test",
+      total: 10,
+      request: randomUUID(),
+    };
+  const hold = { date, begin: 720, finish: 840 };
+  await assert.rejects(dispatch({ action: "block", ...hold }, "s2"), /право/);
+  await owner("block", hold);
+  const settings = async () =>
+    (await records()).find((x: any) => x.kind === "settings");
+  const block = (await settings()).blocks[0];
+  await add("settings", await settings());
+  const quote = await dispatch({ ...b, action: "slots" });
+  for (const [id, free] of [
+    ["10:00", true],
+    ["10:30", false],
+    ["12:00", false],
+    ["14:00", true],
+  ])
+    assert.equal(quote.slots.find((x: any) => x.id === id).free, free);
+  await assert.rejects(
+    dispatch({ ...b, time: "11:00", action: "book" }),
+    /не е наличен/,
+  );
+  await owner("unblock", { id: block.id });
+  await owner("block", { date, begin: 0, finish: 1440 });
+  assert.equal((await dispatch({ ...b, action: "month" })).dates[date], "full");
+  await owner("unblock", { id: (await settings()).blocks[0].id });
+  const race = await Promise.allSettled([
+    dispatch({ ...b, action: "book" }),
+    owner("block", { date, begin: 600, finish: 720 }),
+  ]);
+  assert.equal(race.filter((x) => x.status === "fulfilled").length, 1);
+});
+test("online requests queue separate guest and staff notifications only once", async (t) => {
+  for (const [k, v] of Object.entries({
+    RESEND_API_KEY: "test",
+    MAIL_FROM: "sender@example.test",
+    SITE_URL: "https://example.test",
+    BOOKING_ALERT_EMAIL: "staff@example.test",
+  })) {
+    const old = process.env[k];
+    t.after(() => {
+      if (old === undefined) delete process.env[k];
+      else process.env[k] = old;
+    });
+    process.env[k] = v;
+  }
+  const b = {
+    action: "book",
+    date: "2099-07-18",
+    time: "10:00",
+    duration: 2,
+    kids: 5,
+    adults: 1,
+    name: "Guest",
+    phone: "0881234567",
+    email: "guest@example.test",
+    total: 10,
+    request: randomUUID(),
+    reminder: true,
+  };
+  await dispatch(b);
+  await assert.rejects(dispatch(b));
+  await transact(async ({ rows }) => {
+    const booking = rows.find((r) => r.request === b.request)!;
+    assert.equal(booking.reminder, true);
+    assert.deepEqual(
+      rows
+        .filter((r) => r.kind === "mail" && r.booking === booking.id)
+        .map((r) => r.status)
+        .sort(),
+      ["Заявка за обработка", "Нова"],
+    );
+  });
+});

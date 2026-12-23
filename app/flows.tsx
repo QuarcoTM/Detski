@@ -1095,7 +1095,7 @@ export function Birthday({
                     checked={!!data.reminder}
                     onChange={(e) => edit({ reminder: e.target.checked })}
                   />
-                  Искам напомняне по имейл
+                  Искам напомняне по имейл ден преди празника
                 </label>
               ) : (
                 !byPhone && (

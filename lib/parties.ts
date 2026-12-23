@@ -52,3 +52,20 @@ export function partySpace(
 export function bookableSeats(space: { seats: number; tables: number }) {
   return Math.min(space.seats, space.tables * SEATS_PER_TABLE);
 }
+
+export type HallBlock = {
+  id: string;
+  date: string;
+  begin: number;
+  finish: number;
+};
+export function hallBlocks(settings: Row, date: string): HallBlock[] {
+  return (settings.blocks || []).filter((x: HallBlock) => x.date === date);
+}
+export function overlaps(
+  a: { begin: number; finish: number },
+  begin: number,
+  finish: number,
+) {
+  return a.begin < finish && begin < a.finish;
+}

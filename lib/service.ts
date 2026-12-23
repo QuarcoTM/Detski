@@ -10,6 +10,9 @@ import {
   SEATS_PER_TABLE,
   bookableSeats,
   partySpace,
+  overlaps,
+  hallBlocks,
+  type HallBlock,
   timeLabel,
 } from "./parties";
 import { viaGateway, gateway } from "./gateway";
@@ -460,6 +463,50 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
       if (action === "profile") return current?.role ? { current } : {};
       if (["account", "register"].includes(action))
         throw new Problem("Клиентските профили са изключени.");
+      if (action === "block" || action === "unblock") {
+        check(can("settings"), "Нямате право да блокирате часове.");
+        let blocks: HallBlock[] = (s.blocks || []).filter(
+          (x: HallBlock) => x.date >= day(),
+        );
+        if (action === "block") {
+          const d = date(a.date),
+            begin = number(a.begin, 0, 1439),
+            finish = number(a.finish, 1, 1440);
+          check(
+            d >= day() &&
+              begin < finish &&
+              begin % 30 === 0 &&
+              finish % 30 === 0,
+            "Проверете датата и часовете.",
+          );
+          check(
+            !blocks.some((x) => x.date === d && overlaps(x, begin, finish)),
+            "Периодът се застъпва с друга забрана.",
+          );
+          check(
+            !all("booking").some(
+              (x) =>
+                x.date === d &&
+                ["Нова", "Потвърдена"].includes(x.status) &&
+                x.begin < finish &&
+                begin < x.finish,
+            ),
+            "Има резервация в този период. Изберете други часове.",
+          );
+          const block = { id: id(), date: d, begin, finish };
+          blocks.push(block);
+          await audit("calendar", block.id);
+        } else {
+          check(
+            blocks.some((x) => x.id === a.id),
+            "Този период вече е освободен.",
+          );
+          blocks = blocks.filter((x) => x.id !== a.id);
+          await audit("calendar", a.id);
+        }
+        await save({ ...s, blocks });
+        return {};
+      }
       if (action === "admin") {
         check(access.length, "Нямате достъп.");
         const records = rows.flatMap((r) => {
@@ -476,7 +523,19 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
               parallel,
             } = r;
             return [
-              { kind, id, open, close, capacity, reserve, tables, parallel },
+              {
+                kind,
+                id,
+                open,
+                close,
+                capacity,
+                reserve,
+                tables,
+                parallel,
+                blocks: r.blocks,
+                prep: r.prep,
+                clean: r.clean,
+              },
             ];
           }
           if (r.kind === "settings" && can("settings"))
@@ -653,6 +712,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
               dates[dateKey] = "closed";
               continue;
             }
+            const blocks = hallBlocks(s, dateKey);
             const onDay = parties.filter((r) => r.date === dateKey);
             dates[dateKey] = "full";
             for (
@@ -661,6 +721,10 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
               t += 30
             ) {
               if (dateKey + "T" + timeLabel(t) <= currentTime) continue;
+              if (
+                blocks.some((x) => overlaps(x, t - s.prep, t + 120 + s.clean))
+              )
+                continue;
               const space = partySpace(onDay, t - s.prep, t + 120 + s.clean, s);
               if (bookableSeats(space) >= minimum + 1) {
                 dates[dateKey] = "free";
@@ -713,6 +777,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
             r.id !== old?.id &&
             !["Отказана", "Приключена"].includes(r.status),
         );
+        const blocks = hallBlocks(s, d);
         const slots: Row[] = [];
         if (!site.closed && !h.closed && d >= day())
           for (let m = h.open * 60; m <= (h.close - duration) * 60; m += 30) {
@@ -726,7 +791,8 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
               tables: Math.ceil(seats / SEATS_PER_TABLE),
             };
             const availableSeats =
-              d + "T" + time > now()
+              d + "T" + time > now() &&
+              !blocks.some((x) => overlaps(x, b.begin, b.finish))
                 ? bookableSeats(partySpace(active, b.begin, b.finish, s))
                 : 0;
             slots.push({
@@ -794,13 +860,21 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
                 .strict()
                 .parse(a.invitation)
             : undefined,
-          reminder: a.reminder === true && mailEnabled(),
+          reminder: a.reminder === true && !!a.email?.trim() && mailEnabled(),
           deadline: dt.toISOString().slice(0, 16),
           request: z.uuid().parse(a.request),
           private: false,
         };
         await save(r);
         await notify(r);
+        if (!phoneBooking && mailEnabled() && env.BOOKING_ALERT_EMAIL)
+          await save({
+            kind: "mail",
+            id: id(),
+            booking: r.id,
+            status: "Заявка за обработка",
+            created: now(),
+          });
         await audit("booking", r.id);
         return privateBooking(r);
       }
@@ -950,6 +1024,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
       check(action === "save" && (old || !["settings", "site"].includes(k)));
       const r = validate(k, a.data, rows);
       if (k === "settings") {
+        r.blocks = s.blocks || [];
         const active = all("booking").filter(
           (b) =>
             b.date >= day() && !["Отказана", "Приключена"].includes(b.status),
@@ -1091,13 +1166,17 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
   }
   return result;
 }
-export async function deliver() {
+export async function deliver(batch = 10) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !env.SITE_URL) return;
   const messages = await transact(
     async ({ rows }) =>
       rows
-        .filter((r) => r.kind === "mail")
-        .slice(0, 10)
+        .filter(
+          (r) =>
+            r.kind === "mail" &&
+            (r.status !== "Заявка за обработка" || env.BOOKING_ALERT_EMAIL),
+        )
+        .slice(0, batch)
         .map((m) => ({ m, b: rows.find((x) => x.id === m.booking)! })),
     false,
     ["mail", "booking"],
@@ -1113,21 +1192,32 @@ export async function deliver() {
       await transact(async ({ remove }) => remove(m));
       continue;
     }
+    const alert = m.status === "Заявка за обработка";
+    if (alert && !env.BOOKING_ALERT_EMAIL) continue;
     const result = await new Resend(env.RESEND_API_KEY).emails.send(
       {
         from: env.MAIL_FROM,
-        to: b.email,
+        to: alert ? env.BOOKING_ALERT_EMAIL! : b.email,
         subject: "Резервация · " + m.status,
-        text:
-          b.date +
-          " " +
-          b.time +
-          " · № " +
-          personalCode(b) +
-          "\nЗа статус въведете кода и телефона от резервацията. За промени и покана пазете личния линк.\n" +
-          env.SITE_URL +
-          "/track/#" +
-          b.secret,
+        text: alert
+          ? "Нова или променена резервация " +
+            personalCode(b) +
+            " за " +
+            b.date +
+            " от " +
+            b.time +
+            " ч.\n" +
+            env.SITE_URL +
+            "/admin/#booking"
+          : b.date +
+            " " +
+            b.time +
+            " · № " +
+            personalCode(b) +
+            "\nЗа статус въведете кода и телефона от резервацията. За промени и покана пазете личния линк.\n" +
+            env.SITE_URL +
+            "/track/#" +
+            b.secret,
       },
       { idempotencyKey: m.id },
     );
@@ -1158,5 +1248,5 @@ export async function maintenance() {
       }
     }
   });
-  await deliver();
+  await deliver(100);
 }
