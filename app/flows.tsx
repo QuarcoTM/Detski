@@ -1,4 +1,6 @@
 "use client";
+import { ReceiptDetails, RequestHeader } from "./receipt";
+import { Skeleton } from "./skeleton";
 import { MonthGrid, type DayState } from "./month-grid";
 import { duplicateIndex, otherParties } from "../lib/party-report";
 import { decide } from "./decision";
@@ -386,7 +388,9 @@ export function Birthday({
     [step, next] = useState(0),
     [response, update] = useState<any>(),
     [record, show] = useState<Row>(),
-    [search, lookup] = useState(track);
+    [search, lookup] = useState(track),
+    [checkingLink, checkLink] = useState(track),
+    [celebrate, setCelebrate] = useState(false);
   const { run, busy, notice, set: message } = useTask();
   const draft = useDraft(
     !byPhone && !track && !record && !data.secret,
@@ -477,7 +481,9 @@ export function Birthday({
     if (track && location.hash)
       api("track", { secret: location.hash.slice(1) })
         .then(show)
-        .catch((e) => message(e.message));
+        .catch((e) => message(e.message))
+        .finally(() => checkLink(false));
+    else checkLink(false);
   }, [track, message, byPhone]);
   useEffect(() => {
     if (search || record || data.date < min || guestError) return;
@@ -623,7 +629,10 @@ export function Birthday({
     };
   }, [trackedSecret, trackedStatus, message]);
   useEffect(() => {
-    if (trackedSecret) document.querySelector<HTMLElement>(".receipt")?.focus();
+    if (!trackedSecret) return;
+    const receipt = document.querySelector<HTMLElement>(".receipt");
+    receipt?.focus({ preventScroll: true });
+    receipt?.scrollIntoView({ block: "start", behavior: "instant" });
   }, [trackedSecret]);
   const steps = [
     "Дата",
@@ -633,6 +642,7 @@ export function Birthday({
     "Контакти",
     "Преглед",
   ];
+  if (checkingLink) return <Skeleton route="track" />;
   if (record?.limited)
     return (
       <div className="panel receipt">
@@ -655,33 +665,29 @@ export function Birthday({
     const editable =
       active && !record.paid && !record.checkout && record.deadline > now();
     return (
-      <div className="panel receipt" tabIndex={-1}>
-        <div className="visit-kicker">
-          <CakeSlice /> Рожден ден
-        </div>
-        <h2>Резервация · {record.status}</h2>
-        <p>
-          {record.status === "Нова"
-            ? "Получихме заявката ви. Очаквайте потвърждение от екипа. Запазете кода и личния линк."
-            : record.status === "Потвърдена"
-              ? "Очакваме ви за празника!"
-              : record.status === absentStatus
-                ? "Посещението е отбелязано като неявяване."
-                : record.status === "Отказана"
-                  ? "Резервацията е отменена."
-                  : "Благодарим за посещението!"}
-        </p>
+      <div className="panel receipt ticket" tabIndex={-1} role="region" aria-labelledby="request-title">
+        {record.status === "Нова" ? (
+          <RequestHeader record={record} celebrate={celebrate} />
+        ) : (
+          <>
+            <div className="visit-kicker"><CakeSlice /> Рожден ден</div>
+            <h2 id="request-title">Резервация · {record.status}</h2>
+            <p>
+              {record.status === "Потвърдена"
+                ? "Очакваме ви за празника!"
+                : record.status === absentStatus
+                  ? "Посещението е отбелязано като неявяване."
+                  : record.status === "Отказана"
+                    ? "Резервацията е отменена."
+                    : "Благодарим за посещението!"}
+            </p>
+          </>
+        )}
+        <ReceiptDetails record={record} />
         <PrivateLink secret={record.secret} code={record.personalCode} />
         {record.status === "Нова" && record.invitation && (
           <p>Поканата ще се появи тук след потвърждение.</p>
         )}
-        <h3>
-          {record.date.split("-").reverse().join(".")} · {record.time} ·{" "}
-          {money(record.total)}
-        </h3>
-        <p>
-          {record.kids} деца и {record.adults} възрастни · {record.duration} ч.
-        </p>
         {record.paid > 0 && active && (
           <p>
             Получено капаро · {money(record.paid)} · Остават{" "}
@@ -1043,10 +1049,14 @@ export function Birthday({
                 {!quote &&
                   !guestError &&
                   !notice &&
-                  response?.slots.map((x: Row) => (
-                    <span key={x.id} aria-hidden="true">
-                      {x.id}
-                    </span>
+                  (response?.slots?.length ? (
+                    response.slots.map((x: Row) => (
+                      <span key={x.id} aria-hidden="true">{x.id}</span>
+                    ))
+                  ) : (
+                    Array.from({length: 15}, (_,i) => (
+                      <span className="sk-slot" key={i} aria-hidden="true" />
+                    ))
                   ))}
                 {!guestError &&
                   quote?.slots.map((x: Row) => (
@@ -1326,6 +1336,7 @@ export function Birthday({
                       return;
                     }
                     if (!data.secret) clearDraft(data.request);
+                    setCelebrate(!data.secret && r.status === "Нова");
                     show(r);
                     history.replaceState(
                       null,
@@ -1653,7 +1664,7 @@ export function StaffLogin() {
       .then(set)
       .catch((e) => msg(e.message));
   }, [msg]);
-  if (!p) return notice || <p>Зареждане…</p>;
+  if (!p) return notice || <Skeleton route="profile" />;
   const u = p.current;
   if (reset || forgot)
     return (

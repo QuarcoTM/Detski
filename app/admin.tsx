@@ -1,4 +1,5 @@
 "use client";
+import { DeskSkeleton } from "./skeleton";
 import { decide } from "./decision";
 import { PartyDesk } from "./party-desk";
 import { PartyMonths } from "./party-months";
@@ -910,20 +911,15 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
     const clock = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(clock);
   }, [liveClock, data]);
+  if (!data && !error) return <DeskSkeleton />;
   if (!data)
     return (
       <div className="desk d-loading">
-        {error ? (
-          <>
-            <p>{error}</p>
-            <a className="d-button" href={sitePath("/profile?admin=1")}>
-              Към служебния вход
-            </a>
-            <button onClick={refresh}>Опитай отново</button>
-          </>
-        ) : (
-          <span role="status">Зареждане на панела…</span>
-        )}
+        <p>{error}</p>
+        <a className="d-button" href={sitePath("/profile?admin=1")}>
+          Към служебния вход
+        </a>
+        <button onClick={refresh}>Опитай отново</button>
       </div>
     );
   // Keep the dedicated staff workspaces separate from the booking desk.

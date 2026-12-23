@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./admin.css";
 @import "./controls.css";
+@import "./feedback.css";
 :root {
   --ink: #203f38;
   --yellow: #ffcf56;

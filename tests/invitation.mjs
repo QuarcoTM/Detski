@@ -44,7 +44,11 @@ try {
     });
   });
   const errors = [];
-  let submissions = 0;
+  let submissions = 0,
+    release;
+  const slow = new Promise((resolve) => {
+    release = resolve;
+  });
   const origin = "https://quarcotm.github.io/Detski/";
   if (!process.env.WEBKIT)
     await p.context().grantPermissions(["clipboard-read", "clipboard-write"], {
@@ -80,6 +84,7 @@ try {
           (data.invitation || data.email || data.phone || data.name)
         )
           errors.push("Leaked invitation");
+        if (!data) await slow;
         const json = data ? await dispatch(data) : catalog(seed);
         return await r.fulfill({ json, headers });
       } catch (e) {
@@ -104,7 +109,22 @@ try {
     if (process.env.SHOTS)
       await p.screenshot({ path: process.env.SHOTS + label + ".png" });
   };
+  await p.setViewportSize({ width: 320, height: 780 });
+  await p.goto(origin + "birthday/", { waitUntil: "commit" });
+  await p.waitForFunction(
+    () =>
+      getComputedStyle(document.querySelector(".sk-birthday")).opacity === "1",
+  );
+  await fit();
+  // WebKit waits for document load before taking a screenshot.
+  if (!process.env.WEBKIT) await shot("pending");
+  release();
+  await p.locator(".month-grid").waitFor();
+  assert.equal(await p.locator(".sk").count(), 0);
   for (const width of [390, 320, 1440]) {
+    await p.emulateMedia({
+      reducedMotion: width === 320 ? "reduce" : "no-preference",
+    });
     await p.setViewportSize({ width, height: width > 500 ? 960 : 840 });
     const res = await p.goto(origin + "lost-page/");
     assert.equal(res.status(), 404);
@@ -234,6 +254,18 @@ try {
     await visibleCode.waitFor();
     assert.match(await visibleCode.innerText(), /^DK-\d{4,}$/);
     assert.equal((await visibleCode.innerText()).replace(" ", ""), short);
+    await p.getByText("Получихме заявката ви!").waitFor();
+    assert.equal(
+      await p.locator(".ticket").evaluate((e) => e === document.activeElement),
+      true,
+    );
+    assert.equal(
+      await p
+        .locator(".celebrate > rect")
+        .first()
+        .evaluate((e) => getComputedStyle(e).animationName),
+      width === 320 ? "none" : "party-burst",
+    );
     await shot("copy" + width);
     await p.getByRole("button", { name: "Копирай кода" }).click();
     await p.getByText("Кодът е копиран.").waitFor();
@@ -244,6 +276,9 @@ try {
       await p.evaluate(() => navigator.clipboard.readText()),
       origin + "track/#" + secret,
     );
+    await p.reload();
+    await visibleCode.waitFor();
+    assert.equal(await p.locator(".celebrate").count(), 0);
     await p.goto(origin + "track/");
     await p
       .locator("#personal-code")

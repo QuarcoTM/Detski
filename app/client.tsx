@@ -1,4 +1,5 @@
 "use client";
+import { DeskSkeleton, Skeleton } from "./skeleton";
 import {ShareSite} from "./share";
 import { imagePath, sitePath } from "../lib/site-path";
 import Link from "next/link";
@@ -108,7 +109,7 @@ export default function Client({
         );
       });
 
-  if (route === "admin" && !pendingTitle) return <Admin rows={rows} />;
+  if (route === "admin") return pendingTitle ? <DeskSkeleton /> : <Admin rows={rows} />;
   const minimum = s?.minKids ?? DEFAULT_MIN_KIDS;
   const current =
     route === "zone" ? "zones" : route === "birthday" ? "parties" : route;
@@ -176,11 +177,7 @@ export default function Client({
       </header>
       {s.closed && <div className="notice">Центърът е временно затворен.</div>}
       <main tabIndex={-1} aria-busy={!!pendingTitle}>
-        {pendingTitle ? (
-          <div className="wrap sub">
-            <h1>{pendingTitle}</h1>
-          </div>
-        ) : route === "home" ? (
+        {route === "home" ? (
           <Home site={s} holidays={list("holiday")} gallery={list("gallery")} zones={list("zone")} />
         ) : (
           <div className={"wrap sub page-" + route}>
@@ -206,7 +203,7 @@ export default function Client({
                 <>
                   <Link href="/zones">Детски зони</Link>
                   <span>/</span>
-                  {z?.age}
+                  {z?.age || pendingTitle}
                 </>
               ) : route === "birthday" ? (
                 <>
@@ -226,7 +223,12 @@ export default function Client({
                 )[route]
               )}
             </div>
-            {route === "zones" ? (
+            {pendingTitle ? (
+              <>
+                {route !== "track" && route !== "profile" && <h1>{pendingTitle}</h1>}
+                <Skeleton route={route} />
+              </>
+            ) : route === "zones" ? (
               <>
                 <h1>Детски зони</h1>
                 <p className="intro">
