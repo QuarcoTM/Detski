@@ -3017,3 +3017,43 @@ label:has(> input:required)::before {
   vertical-align:top;
 }
 .required-hint {font-size:14px;line-height:1.55}
+
+body:has(.decision[open]) {overflow:hidden}
+dialog.decision {
+ margin:auto; width:min(420px,calc(100vw - 28px)); max-height:90dvh;
+ border:0;border-radius:26px;padding:clamp(20px,5vw,32px);
+ background:#fffbf2;color:#173f39;box-shadow:0 20px 70px #102f3350;
+ font:600 16px/1.55 "Manrope Variable",sans-serif;overflow-wrap:anywhere
+}
+.decision::backdrop{background:#08282488;backdrop-filter:blur(4px)}
+.decision small{color:#396c5d;font-weight:800}
+.decision h2{font:900 clamp(22px,6vw,29px)/1.14 "Nunito Variable",sans-serif;margin:12px 0}
+.decision p{margin:0 0 24px;color:#364f49}
+.decision div{display:flex;flex-wrap:wrap;gap:10px}
+.decision button{flex:1 0 auto;padding:12px 16px;min-height:48px;border-radius:50px;cursor:pointer;font-weight:800;color:#173f39}
+.decision-yes{background:#ffda69}
+.decision-no{background:#e5eee6}
+.decision button:focus-visible{outline:3px solid #337161;outline-offset:3px}
+.notice.feedback{display:flex;gap:10px;align-items:flex-start;text-align:left;overflow-wrap:anywhere;font-weight:700;border-radius:15px}
+.notice.feedback svg{flex-shrink:0;margin-top:1px}
+.notice.feedback.success{background:#e1f3e7;color:#12533f}
+.notice.feedback.problem{background:#fff0df;color:#833d27}
+@media(prefers-reduced-motion:no-preference){.decision[open]{animation:decision-open .22s ease-out}}
+@keyframes decision-open{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.foot .share-site>button{display:inline-flex;align-items:center;gap:9px;color:inherit;padding:12px 0;min-height:46px;font-weight:750;cursor:pointer}
+.foot .share-site>button:hover{text-decoration:underline}
+.foot .share-window{text-align:left}
+.foot .share-window img{width:100%;height:auto;border-radius:14px}
+.foot .share-window input{width:100%;margin-bottom:16px;padding:10px;color:#1b423a;background:white;border:1px solid #accabe;border-radius:10px}
+.foot .share-window :is(button,h2){color:#173f39}
+.foot .share-window p{color:#364f49}
+@media(max-width:600px){
+ .foot .directory a,.foot .fine a,.foot .fine button{min-height:44px;display:inline-flex;align-items:center}
+ .foot .share-window{padding:18px}
+ .foot .share-window input,.desk .d-controls :is(select,input),.desk .party-tools :is(input,textarea){font-size:16px}
+ .foot .share-window div{gap:8px}
+ .foot .share-window button,.decision button{min-width:0;white-space:normal;max-width:100%}
+ .desk .party-period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .desk .party-period button{white-space:normal;padding-inline:5px}
+ .desk .party-tools summary{min-height:44px}
+}

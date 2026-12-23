@@ -1,3 +1,4 @@
+import { inform } from "./decision";
 import { Phone, X } from "lucide-react";
 
 const messageId = "call-availability";
@@ -25,7 +26,7 @@ export function CallButton({
       className="call"
       popoverTarget={messageId}
       onClick={() => {
-        if (!("showPopover" in HTMLElement.prototype)) window.alert(message);
+        if (!("showPopover" in HTMLElement.prototype)) void inform(message);
       }}
     >
       {icon}Набери

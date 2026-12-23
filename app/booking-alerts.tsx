@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Rows } from "../lib/model";
+import { Rows, day } from "../lib/model";
 const key = "detski.bookingAlerts.";
 export function AlertOptions({ user }: { user: string }) {
   const [enabled, set] = useState(false),
@@ -64,7 +64,11 @@ export function BookingAlert({
   const [pending, set] = useState<string[]>([]);
   useEffect(() => {
     const waiting = rows.filter(
-      (r) => r.kind === "booking" && r.status === "Нова" && !r.byPhone,
+      (r) =>
+        r.kind === "booking" &&
+        r.status === "Нова" &&
+        r.date >= day() &&
+        !r.byPhone,
     );
     const ids = new Set(waiting.map((r) => r.id));
     const old = previous.current;

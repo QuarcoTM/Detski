@@ -387,6 +387,17 @@ try {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    const widthBefore = p.viewportSize();
+    for (const width of [320, 390, 430]) {
+      await p.setViewportSize({ width, height: 840 });
+      assert.ok(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        path + " at " + width,
+      );
+    }
+    await p.setViewportSize(widthBefore);
     const footer = p.locator("footer.foot");
     await footer.waitFor();
     assert.equal(await footer.locator(".directory").count(), 3);
@@ -473,6 +484,22 @@ try {
         await p.locator(".same-day").innerText(),
         /За 1–4 деца резервирайте по телефона/,
       );
+    if (path === "contacts/") {
+      await p.evaluate(() =>
+        Object.defineProperty(navigator, "share", { value: undefined }),
+      );
+      await p.getByRole("button", { name: "Сподели сайта" }).click();
+      const share = p.locator(".share-window");
+      await share.waitFor();
+      assert.equal(await share.locator("input").inputValue(), site);
+      await share.locator("img").evaluate((el) => el.decode());
+      assert.equal(
+        await share.locator("img").evaluate((el) => el.naturalWidth),
+        1200,
+      );
+      await p.keyboard.press("Escape");
+      await share.waitFor({ state: "hidden" });
+    }
     if (path === "faq/") {
       const question = p
         .locator("details")

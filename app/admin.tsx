@@ -1,5 +1,7 @@
 "use client";
+import { decide } from "./decision";
 import { PartyDesk } from "./party-desk";
+import { PartyMonths } from "./party-months";
 import { BookingAlert, AlertOptions } from "./booking-alerts";
 import { catalog } from "../lib/catalog";
 import { siteFetch, sitePath } from "../lib/site-path";
@@ -622,6 +624,18 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
           )}
         </div>
       )}
+      {r.similar?.length > 0 && (
+        <div className="duplicate-note" role="status">
+          <b>Възможна повторна резервация</b>
+          <p>
+            За същия телефон и дата има и друга заявка. Проверете преди
+            потвърждение.
+          </p>
+          {r.similar.map((x: string, i: number) => (
+            <div key={i}>{x}</div>
+          ))}
+        </div>
+      )}
       {k === "booking" && isLive(r) && (
         <button className="d-button pale" onClick={() => edit(r)}>
           <Pencil size={16} />
@@ -632,13 +646,12 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
         <form
           className="d-manage"
           key={r.status + r.tables + String(r.private)}
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            const cancelling =
-              r.paid &&
-              new FormData(e.currentTarget).get("status") === "Отказана";
+            const submitted = new FormData(e.currentTarget);
+            const cancelling = r.paid && submitted.get("status") === "Отказана";
             if (
-              confirm(
+              await decide(
                 cancelling
                   ? "Отказ с получено капаро " +
                       money(r.paid) +
@@ -649,7 +662,7 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
               change("manage", {
                 acknowledgePaid: cancelling ? r.paid : undefined,
                 id: r.id,
-                ...Object.fromEntries(new FormData(e.currentTarget)),
+                ...Object.fromEntries(submitted),
               });
           }}
         >
@@ -707,8 +720,8 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
             <button
               className="d-button"
               disabled={busy}
-              onClick={() =>
-                confirm("Приключване и отчитане на прихода?") &&
+              onClick={async () =>
+                (await decide("Приключване и отчитане на прихода?")) &&
                 change("finish", { id: r.id })
               }
             >
@@ -756,9 +769,12 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
           <button
             className="d-button danger"
             disabled={busy}
-            onClick={() =>
-              confirm("Окончателно изтриване?") &&
-              change("delete", { kind: k, data: { id: r.id } })
+            onClick={async () =>
+              (await decide(
+                "Този запис ще бъде изтрит окончателно.",
+                "Изтрий",
+                "Изтриване на запис",
+              )) && change("delete", { kind: k, data: { id: r.id } })
             }
           >
             <Trash2 size={16} />
@@ -788,10 +804,10 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
   const previousRoute = useRef("");
   const seq = useRef(0),
     dirty = useRef(false);
-  function discard() {
+  async function discard() {
     if (
       dirty.current &&
-      !confirm("Има незапазени промени. Да ги отхвърлим ли?")
+      !(await decide("Има незапазени промени. Да ги отхвърлим ли?"))
     )
       return false;
     dirty.current = false;
@@ -847,8 +863,8 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
     [msg],
   );
   useEffect(() => {
-    function route() {
-      if (!discard()) {
+    async function route() {
+      if (!(await discard())) {
         window.history.pushState(null, "", previousRoute.current);
         return;
       }
@@ -917,15 +933,15 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
       data.access.includes(k) && (!bookingDesk || bookingSections.has(k)),
     list = (k: string) => rows.filter((r) => r.kind === k);
   const current = can(page) ? page : "home";
-  function close() {
-    if (!busy && discard()) {
+  async function close() {
+    if (!busy && (await discard())) {
       show("");
       msg("");
       view(undefined);
     }
   }
-  function go(p: string, f = "") {
-    if (!can(p) || busy || !discard()) return;
+  async function go(p: string, f = "") {
+    if (!can(p) || busy || !(await discard())) return;
     if (p !== current)
       window.history.pushState(
         null,
@@ -933,7 +949,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
         p === "home" ? location.pathname : "#" + p,
       );
     previousRoute.current = location.href;
-    close();
+    await close();
     toggle(false);
     select(p);
     apply(f);
@@ -948,8 +964,8 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
       return { message: "Промяната е записана." };
     });
   }
-  const edit = (r: Row) => {
-    if (!discard()) return;
+  const edit = async (r: Row) => {
+    if (!(await discard())) return;
     msg("");
     view(r);
     show(r.kind === "booking" ? "reschedule" : "edit");
@@ -1020,8 +1036,8 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
           search("");
           show(key);
         }}
-        logout={() => {
-          if (confirm("Изход от панела?"))
+        logout={async () => {
+          if (await decide("Изход от панела?"))
             run(async () => {
               await api("logout");
               location.assign(sitePath("/profile"));
@@ -1085,9 +1101,14 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
           </div>
         )}
         {current === "home" ? (
-          <Overview desk={d}>
-            <Register desk={{ ...d, page: homePage }} />
-          </Overview>
+          <>
+            <Overview desk={d}>
+              <Register desk={{ ...d, page: homePage }} />
+            </Overview>
+            {data.access.includes("income") && bookingDesk && (
+              <PartyMonths rows={rows} />
+            )}
+          </>
         ) : current === "stats" ? (
           <div className="d-finance">
             <Finance rows={rows} />
@@ -1120,6 +1141,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
           {(modal === "phone" || modal === "reschedule") && (
             <div className="phone-entry">
               <Birthday
+                staffParties={list("booking")}
                 original={modal === "reschedule" ? record : undefined}
                 onDirty={() => {
                   dirty.current = true;
@@ -1139,6 +1161,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                     (modal === "reschedule"
                       ? "Промените са записани · "
                       : "Телефонната резервация е записана · ") + code,
+                    true,
                   );
                   refresh();
                 }}
@@ -1150,7 +1173,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
               r={record}
               rows={rows}
               busy={busy}
-              submit={(v) => {
+              submit={async (v) => {
                 const k = record.kind;
                 if (
                   ![
@@ -1161,7 +1184,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                     "income",
                     "card",
                   ].includes(k) ||
-                  confirm("Потвърждавате ли записването?")
+                  (await decide("Потвърждавате ли записването?"))
                 )
                   change("save", { kind: k, data: v });
               }}

@@ -1,3 +1,5 @@
+import { bookingEmail } from "./mail-template";
+import { duplicateIndex, otherParties } from "./party-report";
 import { pauseNotice, absentStatus, money } from "./model";
 import {
   bookingLookupCode,
@@ -521,6 +523,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
       if (action === "admin") {
         check(access.length, "Нямате достъп.");
         const journals = new Map<string, Rows>();
+        const index = duplicateIndex(can("booking") ? all("booking") : []);
         if (can("booking"))
           for (const entry of all("audit")) {
             if (entry.target !== "booking") continue;
@@ -563,6 +566,11 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
             const copy: Row = {
               ...r,
               revision: revisionOf(r),
+              similar: ["Нова", "Потвърдена"].includes(r.status)
+                ? otherParties(index, r.date, r.phone, r.id).map((x) =>
+                    [x.bookingCode, x.time].filter(Boolean).join(" · "),
+                  )
+                : [],
               timeline: (journals.get(r.id) || []).map(
                 ({ id, created, actor, action, detail, memo }) => ({
                   id,
@@ -1374,11 +1382,15 @@ export async function deliver(batch = 10) {
             (r.status !== "Заявка за обработка" || env.BOOKING_ALERT_EMAIL),
         )
         .slice(0, batch)
-        .map((m) => ({ m, b: rows.find((x) => x.id === m.booking)! })),
+        .map((m) => ({
+          m,
+          b: rows.find((x) => x.id === m.booking)!,
+          brand: rows.find((x) => x.kind === "site")?.name || "Детски център",
+        })),
     false,
-    ["mail", "booking"],
+    ["mail", "booking", "site"],
   );
-  for (const { m, b } of messages) {
+  for (const { m, b, brand } of messages) {
     if (
       !b ||
       b.status === "Отказана" ||
@@ -1395,26 +1407,7 @@ export async function deliver(batch = 10) {
       {
         from: env.MAIL_FROM,
         to: alert ? env.BOOKING_ALERT_EMAIL! : b.email,
-        subject: "Резервация · " + m.status,
-        text: alert
-          ? "Нова или променена резервация " +
-            personalCode(b) +
-            " за " +
-            b.date +
-            " от " +
-            b.time +
-            " ч.\n" +
-            env.SITE_URL +
-            "/admin/#booking"
-          : b.date +
-            " " +
-            b.time +
-            " · № " +
-            personalCode(b) +
-            "\nЗа статус въведете кода и телефона от резервацията. За промени и покана пазете личния линк.\n" +
-            env.SITE_URL +
-            "/track/#" +
-            b.secret,
+        ...bookingEmail(b, m.status, personalCode(b), env.SITE_URL, brand),
       },
       { idempotencyKey: m.id },
     );

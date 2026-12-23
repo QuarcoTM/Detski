@@ -1430,7 +1430,7 @@ body:has(.d-nav.opened) {
   }
   .d-controls select {
     max-width: 67%;
-    font-size: 14px !important;
+    font-size: 16px !important;
   }
   .d-controls small {
     font-size: 11px;
@@ -1941,3 +1941,17 @@ body:has(.d-nav.opened) {
   padding: 10px 14px;
   min-height: 44px;
 }
+.party-tabs{display:flex;gap:4px;padding:4px;margin:0 0 16px;background:#edf3ef;border-radius:16px;max-width:440px}
+.party-tabs button{font-weight:800;flex:1;min-width:0;min-height:44px;border-radius:12px;padding:8px;color:#425f56}
+.party-tabs button[aria-pressed=true]{background:white;box-shadow:0 2px 6px #173f3915;color:#103d33}
+.duplicate-note{padding:15px 18px;background:#fff2cf;color:#71420c;border-radius:14px;margin:12px 0;overflow-wrap:anywhere}
+.d-primary .dup-label{display:block;color:#8b4a12;font-weight:800;white-space:normal}
+.party-months{background:white;border:1px solid #dfe9e3;border-radius:18px;margin:18px 0;padding:12px 18px}
+.party-months summary{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px;font-weight:800}
+.party-months summary:after{content:"+";margin-left:auto;font-size:21px}
+.party-months[open] summary:after{content:"−"}
+.party-months table{width:100%;margin:12px 0;table-layout:fixed;font-variant-numeric:tabular-nums}
+.party-months th,.party-months td{text-align:right;border-top:1px solid #e8eee8;padding:10px 0 10px 4px;overflow-wrap:anywhere}
+.party-months th:first-child{text-align:left;padding-left:0}
+.party-months small{color:#4b675f;display:block;padding-bottom:6px}
+@media(max-width:480px){.party-months{padding:10px 12px}.party-months table,.party-tabs button{font-size:13px}.party-tabs button{padding:6px}.d-register:has(.party-tabs) .d-controls{flex-wrap:wrap}}

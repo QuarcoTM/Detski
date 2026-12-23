@@ -322,7 +322,8 @@ export function tasks(d: Desk) {
   push(
     "booking",
     "За потвърждение",
-    list("booking").filter((x) => x.status === "Нова").length,
+    list("booking").filter((x) => x.status === "Нова" && x.date >= day())
+      .length,
     "Нова",
   );
   push(
@@ -461,7 +462,9 @@ export function Navigation({
   const site = list("site")[0] || d.pub.find((r) => r.kind === "site");
   const who = current.name || current.email || current.role;
   const counts: Record<string, number> = {
-    booking: list("booking").filter((r) => r.status === "Нова").length,
+    booking: list("booking").filter(
+      (r) => r.status === "Нова" && r.date >= day(),
+    ).length,
     order: list("order").filter((r) => r.stage === 0).length,
   };
   const shortcuts = [

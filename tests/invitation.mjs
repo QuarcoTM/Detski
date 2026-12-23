@@ -31,6 +31,10 @@ try {
     });
     Object.defineProperty(navigator, "share", {
       value: async (data) => {
+        if (data.url) {
+          window.sharedSite = data.url;
+          return;
+        }
         window.shareResult = [
           Object.keys(data),
           data.files[0].name,
@@ -294,8 +298,12 @@ try {
       "pokana.png",
       png.length,
     ]);
-    p.once("dialog", (d) => d.accept());
+    await p.getByRole("button", { name: "Сподели сайта" }).click();
+    assert.equal(await p.evaluate(() => window.sharedSite), origin);
     await p.getByRole("button", { name: "Откажи", exact: true }).click();
+    await p.locator("dialog.decision").waitFor();
+    await fit();
+    await p.locator("dialog.decision .decision-yes").click();
     await p.getByText("Резервация · Отказана").waitFor();
     assert.equal(
       (await dispatch({ action: "track", secret })).invitation,

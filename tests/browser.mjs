@@ -84,8 +84,8 @@ try {
     await advance();
     await p.getByText("Изпрати заявка").click();
     await p.getByText("Резервация · Нова").waitFor({ timeout: 5000 });
-    p.once("dialog", (d) => d.accept());
     await p.getByRole("button", { name: "Откажи" }).click();
+    await p.locator("dialog.decision .decision-yes").click();
     await p.getByText("Резервация · Отказана").waitFor({ timeout: 5000 });
     console.log("booking ok");
   }

@@ -1,4 +1,6 @@
 "use client";
+import { duplicateIndex, otherParties } from "../lib/party-report";
+import { decide } from "./decision";
 import { useDraft, clearDraft } from "./booking-draft";
 import {
   bookingLookupCode,
@@ -11,7 +13,7 @@ import {
 import { siteFetch, sitePath, imagePath, endpoint } from "../lib/site-path";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Rows,
   Row,
@@ -41,6 +43,8 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
+  CircleAlert,
   Clock3,
   UsersRound,
 } from "lucide-react";
@@ -59,28 +63,41 @@ export async function api(action: string, params: object = {}) {
   return data;
 }
 export function useTask() {
+  const [success, mark] = useState(false);
   const [msg, set] = useState(""),
     [busy, wait] = useState(false);
   async function run(fn: () => Promise<any>) {
     if (busy) return;
     wait(true);
+    mark(false);
     set("");
     try {
       const r = await fn();
-      if (r?.message) set(r.message);
+      if (r?.message) {
+        mark(true);
+        set(r.message);
+      }
     } catch (e) {
       set(e instanceof Error ? e.message : "Няма връзка.");
     } finally {
       wait(false);
     }
   }
+  const updateNotice = useCallback((text: string, ok = false) => {
+    mark(ok);
+    set(text);
+  }, []);
   return {
     run,
     busy,
-    set,
+    set: updateNotice,
     notice: msg ? (
-      <div role="status" className="notice">
-        {msg}
+      <div
+        role={success ? "status" : "alert"}
+        className={"notice feedback " + (success ? "success" : "problem")}
+      >
+        {success ? <CircleCheck size={20} /> : <CircleAlert size={20} />}
+        <span>{msg}</span>
       </div>
     ) : null,
   };
@@ -386,12 +403,14 @@ export function Birthday({
   track,
   reception,
   original,
+  staffParties,
   onDirty,
 }: {
   rows: Rows;
   track: boolean;
   reception?: (code: string) => void;
   original?: Row;
+  staffParties?: Rows;
   onDirty?: () => void;
 }) {
   const byPhone = !!reception;
@@ -610,6 +629,15 @@ export function Birthday({
   const touch = (id: string) =>
     markTouched((previous) => ({ ...previous, [id]: true }));
   const contacts = contactErrors(data, byPhone);
+  const similar =
+    staffParties && data.phone
+      ? otherParties(
+          duplicateIndex(staffParties),
+          data.date,
+          data.phone,
+          original?.id,
+        )
+      : [];
   const invitation = invitationErrors(invite);
   function blockInvalid(
     prefix: string,
@@ -760,8 +788,12 @@ export function Birthday({
               </button>
               <button
                 disabled={busy}
-                onClick={() =>
-                  confirm("Да откажем ли резервацията?") &&
+                onClick={async () =>
+                  (await decide(
+                    "След отказ часът ще бъде освободен за други гости.",
+                    "Да, откажи",
+                    "Отказ на резервация",
+                  )) &&
                   run(async () =>
                     show(await api("cancel", { secret: record.secret })),
                   )
@@ -1282,6 +1314,12 @@ export function Birthday({
               </Link>
             </>
           )}
+          {step >= 4 && similar.length > 0 && (
+            <div className="duplicate-note" role="status">
+              Възможна повторна резервация. Същият телефон и дата вече са
+              записани за {similar.map((x) => x.time + " ч.").join(", ")}.
+            </div>
+          )}
           {notice}
           {step > 1 && data.time && quote && !valid && !guestError && (
             <button className="notice" onClick={() => next(1)}>
@@ -1330,11 +1368,13 @@ export function Birthday({
                   run(async () => {
                     if (
                       byPhone &&
-                      !confirm(
-                        original
-                          ? "Запазване на промените по рождения ден?"
-                          : "Записване на телефонната резервация?",
-                      )
+                      !(await decide(
+                        similar.length
+                          ? "Вече има резервация със същия телефон за този ден. Да запазим ли и тази?"
+                          : original
+                            ? "Запазване на промените по рождения ден?"
+                            : "Записване на телефонната резервация?",
+                      ))
                     )
                       return;
                     const r = await api("book", {
@@ -1543,8 +1583,8 @@ export function Food({ rows }: { rows: Rows }) {
           <button
             className="btn"
             disabled={!total || busy || !table.pin}
-            onClick={() =>
-              confirm("Изпращане на поръчката?") &&
+            onClick={async () =>
+              (await decide("Изпращане на поръчката?")) &&
               run(async () => {
                 const r = await api("order", {
                   ...table,

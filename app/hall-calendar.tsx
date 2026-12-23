@@ -1,3 +1,4 @@
+import { decide, inform } from "./decision";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react";
 import { day, now, Row } from "../lib/model";
@@ -135,8 +136,8 @@ export function Blocks({
             <button
               className="d-link"
               disabled={d.busy}
-              onClick={() =>
-                confirm("Да освободя ли този период за резервации?") &&
+              onClick={async () =>
+                (await decide("Да освободя ли този период за резервации?")) &&
                 d.change("unblock", { id: x.id })
               }
             >
@@ -152,17 +153,17 @@ export function Blocks({
             Блокирай часове или цял ден
           </summary>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const form = new FormData(e.currentTarget);
               const begin = whole ? 0 : Number(form.get("begin")),
                 finish = whole ? 1440 : Number(form.get("finish"));
               if (begin >= finish) {
-                window.alert("Избери краен час след началния.");
+                void inform("Избери краен час след началния.");
                 return;
               }
               if (
-                confirm(
+                await decide(
                   "Спиране на резервациите за " +
                     displayDate(date, true) +
                     " · " +

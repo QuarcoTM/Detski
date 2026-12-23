@@ -1,4 +1,5 @@
 "use client";
+import {ShareSite} from "./share";
 import { imagePath, sitePath } from "../lib/site-path";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -494,7 +495,7 @@ export default function Client({
               <Link className="btn yellow" href="/birthday">
                 <CalendarDays size={18} />
                 Запази рожден ден
-              </Link>
+              </Link><ShareSite name={s.name}/>
             </div>
             <div className="directory">
               <h2>Открийте</h2>

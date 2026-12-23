@@ -83,8 +83,10 @@ export function Overview({
       </>
     );
   const bookings = d.list("booking");
-  const waiting = bookings.filter((r) => r.status === "Нова").length;
   const today = day();
+  const waiting = bookings.filter(
+    (r) => r.status === "Нова" && r.date >= today,
+  ).length;
   const upcoming = bookings
     .filter((r) => isLive(r) && r.date >= today)
     .sort(byParty);

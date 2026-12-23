@@ -1,3 +1,4 @@
+import { decide } from "./decision";
 import { Printer } from "lucide-react";
 import { Row, Rows, money } from "../lib/model";
 import { childCount, timeLabel } from "../lib/parties";
@@ -132,9 +133,9 @@ export function PartyDesk({ r, d }: { r: Row; d: Desk }) {
             <button
               className="d-button pale"
               disabled={d.busy}
-              onClick={() => {
+              onClick={async () => {
                 if (
-                  confirm(
+                  await decide(
                     "Потвърждавате ли, че вече върнахте " +
                       money(paid) +
                       " на клиента? Това само коригира отчета и не превежда пари.",
@@ -153,13 +154,13 @@ export function PartyDesk({ r, d }: { r: Row; d: Desk }) {
           <details>
             <summary>Отбележи капаро на място</summary>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 const amount = Number(
                   new FormData(e.currentTarget).get("amount"),
                 );
                 if (
-                  confirm(
+                  await decide(
                     "Получено на място капаро от " +
                       money(amount) +
                       "? Сумата ще се отчете като приход.",

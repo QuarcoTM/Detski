@@ -37,7 +37,10 @@ export async function generateMetadata({ params }: Args) {
     description: s.text,
     icons: { icon: s.logo || "/bear.svg" },
     alternates: { canonical: base + "/" + p.join("/") },
+    twitter: { card: "summary_large_image" },
     openGraph: {
+      type: "website",
+      url: base + "/" + p.join("/"),
       title,
       description: s.text,
       locale: "bg_BG",
@@ -61,11 +64,11 @@ export default async function Page({ params }: Args) {
   if (!Object.hasOwn(titles, route) || rest.length) notFound();
   if (route === "admin" && !(await identity())?.role)
     redirect("/profile?admin=1");
-  const rows = await transact(async ({ rows }) => catalog(rows, mailEnabled()), false, [
-    ...exposed,
-    "settings",
-    "visit",
-  ]);
+  const rows = await transact(
+    async ({ rows }) => catalog(rows, mailEnabled()),
+    false,
+    [...exposed, "settings", "visit"],
+  );
   const s = rows.find((r) => r.kind === "site")!;
   if (
     ["zone", "legal"].includes(route)

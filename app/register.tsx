@@ -1,3 +1,4 @@
+import { decide } from "./decision";
 import { DailyPlan } from "./party-desk";
 import { Month, Blocks } from "./hall-calendar";
 import { useState } from "react";
@@ -44,8 +45,11 @@ export function NextStage({ r, desk: d }: { r: Row; desk: Desk }) {
     <button
       className="d-button"
       disabled={d.busy}
-      onClick={() => {
-        if (r.stage !== 4 || confirm("Приключване и изписване от склада?"))
+      onClick={async () => {
+        if (
+          r.stage !== 4 ||
+          (await decide("Приключване и изписване от склада?"))
+        )
           d.change("stage", { id: r.id, stage: r.stage });
       }}
     >
@@ -342,6 +346,9 @@ function Entry({ r, desk: d }: { r: Row; desk: Desk }) {
       <span className="d-primary">
         <b>{title(r, d.rows)}</b>
         <small>{sub}</small>
+        {r.similar?.length > 0 && (
+          <small className="dup-label">Възможно повторение</small>
+        )}
       </span>
       <span className="d-secondary">{detail}</span>
       <b className="d-price">{amount}</b>
@@ -364,13 +371,17 @@ export function Register({
     [q, set] = useState(""),
     [status, filter] = useState(initial),
     [period, range] = useState(""),
+    [archive, setArchive] = useState(false),
     [date, pick] = useState(day()),
     [limit, more] = useState(40);
   const restrict =
     page === "active" || page === "kitchen" || page === "birthday";
   const today = day();
   const saturday = shiftDay(today, 5 - ((new Date(today).getUTCDay() + 6) % 7));
+  const archived = (r: Row) => !isLive(r) || r.date < today;
+  const archiveCount = page === "booking" ? list(k).filter(archived).length : 0;
   const all = list(k)
+    .filter((r) => page !== "booking" || archived(r) === archive)
     .filter(
       (r) =>
         page !== "booking" ||
@@ -411,10 +422,13 @@ export function Register({
     card: ["Валидна", "Изтекла"],
   };
   const options =
-    statusList[k]?.filter(
-      (v) =>
-        !restrict ||
-        !["Приключено", "Приключена", "Отказана", "Сервирана"].includes(v),
+    statusList[k]?.filter((v) =>
+      page === "booking"
+        ? archive
+          ? v !== "Предстоящи"
+          : ["Нова", "Потвърдена"].includes(v)
+        : !restrict ||
+          !["Приключено", "Приключена", "Отказана", "Сервирана"].includes(v),
     ) || [];
   const select: Row[] =
     k === "signup"
@@ -445,7 +459,9 @@ export function Register({
   filtered.sort((a, b) => {
     if (k === "booking")
       return page === "booking"
-        ? Number(isLive(b)) - Number(isLive(a)) ||
+        ? archive
+          ? -byParty(a, b)
+          : Number(isLive(b)) - Number(isLive(a)) ||
             (isLive(a) ? 1 : -1) * byParty(a, b)
         : byParty(a, b);
     if (k === "visit")
@@ -491,6 +507,30 @@ export function Register({
       )}
       <div className={"d-register" + (!grid ? " d-box" : "")}>
         {page === "booking" && (
+          <div
+            className="party-tabs"
+            role="group"
+            aria-label="Раздел на резервациите"
+          >
+            {[false, true].map((value) => (
+              <button
+                key={String(value)}
+                aria-pressed={archive === value}
+                onClick={() => {
+                  setArchive(value);
+                  range("");
+                  filter("");
+                  more(40);
+                  set("");
+                }}
+              >
+                {value ? "Архив" : "Активни"} ·{" "}
+                {value ? archiveCount : list(k).length - archiveCount}
+              </button>
+            ))}
+          </div>
+        )}
+        {page === "booking" && !archive && (
           <div className="party-period" role="group" aria-label="Период">
             {["", "Днес", "Утре", "Този уикенд"].map((x) => (
               <button
@@ -563,17 +603,21 @@ export function Register({
                   (status ? "това събитие" : "събития на центъра")
                 : page === "event" && !q
                   ? "Създай първото събитие на центъра от бутона горе."
-                  : q || status
+                  : q || status || period
                     ? "Няма съвпадения"
-                    : page === "calendar"
-                      ? "Няма резервации за деня"
-                      : page === "kitchen"
-                        ? "Няма чакащи поръчки"
-                        : page === "active"
-                          ? "Няма активни посещения"
-                          : "Все още няма записи"}
+                    : page === "booking"
+                      ? archive
+                        ? "Архивът е празен"
+                        : "Няма активни резервации"
+                      : page === "calendar"
+                        ? "Няма резервации за деня"
+                        : page === "kitchen"
+                          ? "Няма чакащи поръчки"
+                          : page === "active"
+                            ? "Няма активни посещения"
+                            : "Все още няма записи"}
             </b>
-            {(q || status) && (
+            {(q || status || period) && (
               <button
                 className="d-link"
                 onClick={() => {
