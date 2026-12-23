@@ -254,6 +254,25 @@ try {
     id: workshop.id,
     email: "guest@example.test",
   });
+  const disco = await dispatch(
+    {
+      action: "save",
+      kind: "event",
+      data: {
+        name: "Дискотека",
+        date: tomorrow(),
+        time: "17:00",
+        capacity: 20,
+        price: 0,
+      },
+    },
+    "s0",
+  );
+  await dispatch({
+    action: "signup",
+    id: disco.id,
+    email: "second@example.test",
+  });
   await p.reload();
   await p.locator(".d-work").waitFor();
   await go("event");
@@ -265,6 +284,12 @@ try {
     .waitFor();
   assert.equal(await p.getByLabel("Филтър").inputValue(), workshop.id);
   await fit();
+  assert.equal(await p.locator(".d-entry").count(), 1);
+  await p.getByLabel("Филтър").selectOption(disco.id);
+  assert.equal(await p.locator(".d-entry").count(), 1);
+  assert.match(await p.locator(".d-entry").innerText(), /second@example.test/);
+  await p.getByLabel("Филтър").selectOption("");
+  assert.equal(await p.locator(".d-entry").count(), 2);
   await go("item");
   await p.locator(".d-entry").first().click();
   await button("Редакция").click();
