@@ -220,20 +220,12 @@ async function recovery(a: any) {
 }
 export async function login(a: any, issue?: (token: string) => void) {
   if (["forgot", "recover"].includes(a.action)) return recovery(a);
+  check(a.action === "login", "Достъпът е само за служители.");
   const e = email(a.email),
     p = z.string().min(10).max(128).parse(a.password);
   let uid: string | undefined;
   if (remote()) {
     const sb = auth();
-    if (a.action === "register") {
-      const { error } = await sb.auth.signUp({
-        email: e,
-        password: p,
-        options: { emailRedirectTo: env.SITE_URL + "/profile/" },
-      });
-      check(!error, "Регистрацията е неуспешна.");
-      return { message: "Проверете имейла за потвърждение и влезте." };
-    }
     const { data, error } = await sb.auth.signInWithPassword({
       email: e,
       password: p,
@@ -253,17 +245,6 @@ export async function login(a: any, issue?: (token: string) => void) {
           a.action === "login" && p === env.LOCAL_PASSWORD,
           "Невалиден вход.",
         );
-      } else if (a.action === "register") {
-        check(!u, "Профилът вече съществува.");
-        const salt = token();
-        u = {
-          kind: "user",
-          id: id(),
-          email: e,
-          salt,
-          digest: scryptSync(p, salt, 64).toString("hex"),
-        };
-        await save(u);
       } else
         check(
           u?.digest &&
@@ -274,6 +255,21 @@ export async function login(a: any, issue?: (token: string) => void) {
           "Невалиден вход.",
         );
     }
+    const owner = env.DETSKI_OWNER_HASH
+      ? hash(e) === env.DETSKI_OWNER_HASH
+      : e === env.OWNER_EMAIL;
+    check(
+      owner ||
+        (u &&
+          rows.some(
+            (x) =>
+              x.kind === "staff" &&
+              x.owner === u?.id &&
+              !x.disabled &&
+              rights(x.role).length,
+          )),
+      "Достъпът е само за служители.",
+    );
     if (!u) {
       u = { kind: "user", id: uid || id(), email: e };
       await save(u);
@@ -300,26 +296,6 @@ export async function login(a: any, issue?: (token: string) => void) {
 function validate(k: string, input: any, rows: Rows) {
   check(Object.hasOwn(fields, k));
   const r: Row = { kind: k, id: input.id || id() };
-  if (k === "promo") {
-    input = { ...input, discountUnit: input.discountUnit ?? "percent" };
-    check(
-      ["percent", "eur"].includes(input.discountUnit),
-      "Изберете процент или сума в евро.",
-    );
-    const value = Number(input.discount);
-    check(
-      Number.isFinite(value) &&
-        value > 0 &&
-        value <= 1e7 &&
-        price(value) === value,
-      "Въведете положителна отстъпка с до два знака след запетаята.",
-    );
-    check(
-      input.discountUnit === "eur" || value <= 100,
-      "Процентът не може да надвишава 100%.",
-    );
-    if (!input.name?.trim()) input.name = "Отстъпка за рожден ден";
-  }
   for (const key of Object.keys(fields[k])) {
     const v = input[key];
     if (bool.includes(key)) r[key] = !!v;
@@ -339,9 +315,7 @@ function validate(k: string, input: any, rows: Rows) {
           "deposit",
           "min",
           "balance",
-        ].includes(key) ||
-          (k === "promo" && key === "discount") ||
-          Number.isInteger(r[key]),
+        ].includes(key) || Number.isInteger(r[key]),
       );
       if (
         ["capacity", "step", "minutes", "parallel", "count", "tables"].includes(
@@ -354,7 +328,7 @@ function validate(k: string, input: any, rows: Rows) {
         ["partyPrice", "fee"].includes(key)
       )
         check(price(r[key]) === r[key], "Цените са с точност до цент.");
-      if (key === "discount" && k !== "promo") check(r[key] <= 100);
+      if (key === "discount") check(r[key] <= 100);
     } else {
       const t = (r[key] = z
         .string()
@@ -395,15 +369,6 @@ function validate(k: string, input: any, rows: Rows) {
       "Проверете местата и интервалите в рамките на деня.",
     );
   if (k === "event") check(/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time));
-  if (k === "promo") {
-    str(r.code);
-    check(
-      !rows.some(
-        (x) => x.kind === "promo" && x.id !== r.id && x.code === r.code,
-      ),
-      "Този промокод вече съществува.",
-    );
-  }
   if (k === "shift") check(r.end > r.start);
   if (k === "gallery" || k === "site" || k === "zone" || k === "item")
     check(!!r.image, "Добавете изображение.");
@@ -439,7 +404,8 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         check(r, "Записът не е намерен.");
         return r;
       };
-      const current = actor(rows, sid),
+      const actorInfo = actor(rows, sid),
+        current = actorInfo?.role ? actorInfo : undefined,
         access = rights(current?.role || "");
       const can = (k: string) => access.includes(k);
       const audit = async (k: string, i: string) =>
@@ -491,23 +457,9 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         if (session) await remove(session);
         return {};
       }
-      if (action === "profile") {
-        if (!current) return {};
-        return {
-          current,
-          records: rows.filter(
-            (r) =>
-              ["card", "booking", "signup"].includes(r.kind) &&
-              r.owner === current.id,
-          ),
-        };
-      }
-      if (action === "account") {
-        check(current);
-        const u = get("user", current.id);
-        await save({ ...u, name: str(a.name), deletion: !!a.deletion });
-        return {};
-      }
+      if (action === "profile") return current?.role ? { current } : {};
+      if (["account", "register"].includes(action))
+        throw new Problem("Клиентските профили са изключени.");
       if (action === "admin") {
         check(access.length, "Нямате достъп.");
         const records = rows.flatMap((r) => {
@@ -749,25 +701,12 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           if (item.kind === "item" && item.kids) menuCount += qty;
           lines.push({ name: item.name, qty, sum: price(item.price * qty) });
         }
-        const promo =
-          a.code &&
-          all("promo").find(
-            (x) => !x.hidden && x.date >= day() && x.code === a.code,
-          );
-        check(!a.code || promo, "Невалиден промокод.");
-        const subtotal = lines.reduce(
-          (sum, x) => sum + Math.round(x.sum * 100),
-          0,
+        check(
+          !a.code,
+          "Кодовете за отстъпка вече не се приемат. Обновете страницата.",
         );
         const total =
-          (promo?.discountUnit === "eur"
-            ? Math.max(0, subtotal - Math.round(promo.discount * 100))
-            : Math.round(
-                (subtotal *
-                  (10000 - Math.round((promo?.discount || 0) * 100))) /
-                  10000,
-              )) / 100;
-        const savings = price(subtotal / 100 - total);
+          lines.reduce((sum, x) => sum + Math.round(x.sum * 100), 0) / 100;
         const active = all("booking").filter(
           (r) =>
             r.date === d &&
@@ -800,7 +739,6 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         if (action === "slots")
           return {
             slots,
-            savings,
             total,
             lines,
             notice: s.notice,
@@ -843,8 +781,6 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           pack: "p0", // legacy record compatibility
           cart: a.cart,
           lines,
-          code: a.code,
-          ...(promo ? { savings } : {}),
           total,
           status: "Нова",
           name: a.name.trim(),
@@ -1133,7 +1069,6 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           "settings",
           "site",
           "package",
-          "promo",
           "extra",
           "holiday",
           "item",
@@ -1142,7 +1077,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           ...(a.byPhone === true ? ["user", "staff", "session"] : []),
         ]
       : action === "profile"
-        ? ["user", "staff", "session", "card", "signup", "booking"]
+        ? ["user", "staff", "session"]
         : action === "lookup" && sid
           ? ["booking", "user", "staff", "session"]
           : action === "track" || action === "lookup"

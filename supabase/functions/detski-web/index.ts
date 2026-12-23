@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
     const raw = await req.text();
     if (raw.length > 32000) return json({}, 400);
     const a = JSON.parse(raw);
-    const auth = ["register", "login", "forgot", "recover"].includes(a.action);
+    const auth = ["login", "forgot", "recover"].includes(a.action);
     const cat = auth
       ? "auth"
       : ["book", "signup", "order"].includes(a.action)

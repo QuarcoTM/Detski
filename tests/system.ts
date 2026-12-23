@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
-import { dispatch } from "../lib/service";
+import { dispatch, login } from "../lib/service";
 import { transact } from "../lib/db";
 import { cost, roles, now, day, tomorrow } from "../lib/model";
 if (process.env.DATABASE_URL) {
@@ -380,7 +380,27 @@ test("event capacity and profile separation", async () => {
     dispatch({ action: "signup", ...e, email: "y@example.test" }),
   );
   const p = await dispatch({ action: "profile" }, "s2");
-  assert.ok(!p.records.some((r: any) => r.event === e.id));
+  assert.equal(p.records, undefined);
+  await assert.rejects(
+    login({
+      action: "register",
+      email: "test@example.test",
+      password: "unused-password",
+    }),
+  );
+  await assert.rejects(dispatch({ action: "account", name: "Guest" }, "s2"));
+  await assert.rejects(add("promo", { code: "OLD", discount: 10 }));
+  await assert.rejects(
+    dispatch({
+      action: "slots",
+      date: "2099-04-11",
+      kids: 5,
+      adults: 1,
+      duration: 2,
+      code: "OLD",
+    }),
+    /отстъпка/,
+  );
 });
 test("staff deactivation applies to existing sessions", async () => {
   await owner("save", {

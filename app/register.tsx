@@ -1,4 +1,3 @@
-import { promoLabel } from "../lib/model";
 import { useState } from "react";
 import {
   Search,
@@ -242,8 +241,6 @@ function summary(r: Row, d: Desk) {
         r.start.replace("T", " ") + " – " + r.end.replace("T", " "),
         "",
       ];
-    case "promo":
-      return [r.code, "До " + when, promoLabel(r)];
     case "gallery":
       return [rel(r.zone), r.order != null ? "Ред " + r.order : "", ""];
     case "holiday":

@@ -45,7 +45,7 @@ const routes = {
   menu: "Меню",
   birthday: "Запази рожден ден",
   events: "Събития",
-  profile: "Моят профил",
+  profile: "Служебен вход",
   admin: "Управление",
   track: "Проследяване",
   "zone/z0": "0–3 години",

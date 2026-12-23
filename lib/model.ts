@@ -54,7 +54,6 @@ export const labels: Record<string, string> = {
   faq: "Въпроси",
   legal: "Правни страници",
   holiday: "Празничен график",
-  promo: "Промокод",
   category: "Категории",
   item: "Меню",
   settings: "Настройки",
@@ -154,7 +153,6 @@ export const fields: Record<string, Record<string, string>> = {
   faq: { name: "Въпрос", text: "Отговор" },
   legal: { name: "Заглавие", text: "Съдържание" },
   holiday: { date: "Дата", open: "Начало", close: "Край", closed: "Затворено" },
-  promo: { name: "Заглавие", code: "Промокод", discountUnit: "Вид отстъпка", discount: "Отстъпка", date: "Валиден до" },
   category: { name: "Категория", type: "Тип" },
   item: {
     name: "Продукт",
@@ -227,7 +225,7 @@ export const options: Record<string, string[]> = {
   expense: ["Персонал", "Наем", "Комунални", "Доставки", "Други"],
 };
 export const exposed =
-  "site zone rate event gallery faq legal holiday promo category item".split(
+  "site zone rate event gallery faq legal holiday category item".split(
     " ",
   );
 for (const k of exposed.slice(1))
@@ -272,5 +270,3 @@ export function cost(v: Row, end = Date.now()) {
     left: (v.credit || t.minutes) - elapsed,
   };
 }
-
-export const promoLabel = (r:Row) => r.discountUnit==="eur" ? Number(r.discount).toLocaleString("bg-BG",{maximumFractionDigits:2})+" €" : r.discount+"%";

@@ -435,7 +435,6 @@ export function Birthday({
     kids: data.kids,
     adults: data.adults,
     cart: data.cart,
-    code: data.code,
     secret: data.secret,
   });
   const quote = response?.query === payload ? response : undefined;
@@ -502,13 +501,13 @@ export function Birthday({
           .catch((e) => {
             if (live) message(e.message);
           }),
-      data.code ? 230 : 0,
+      0,
     );
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [payload, search, record, message, min, data.date, data.code, guestError]);
+  }, [payload, search, record, message, min, data.date, guestError]);
   useEffect(() => {
     if (step !== 1 || search || record || guestError || data.date < min) return;
     let live = true;
@@ -637,13 +636,9 @@ export function Birthday({
         <PrivateLink code={record.personalCode} />
         <p>
           За подробности, промени и покана отворете личния линк, който получихте
-          при изпращането на заявката. Ако сте резервирали през профила си, ще я
-          откриете и там.
+          при изпращането на заявката.
         </p>
         <div className="chips">
-          <Link className="btn" href="/profile">
-            Моят профил
-          </Link>
           <button className="chip" onClick={() => show(undefined)}>
             Друга проверка
           </button>
@@ -704,7 +699,7 @@ export function Birthday({
             <>
               <button
                 onClick={() => {
-                  set({ ...record, request: crypto.randomUUID() });
+                  set({ ...record, code: undefined, request: crypto.randomUUID() });
                   browse("");
                   message("");
                   show(undefined);
@@ -762,7 +757,7 @@ export function Birthday({
   );
   const menuMissing = menuRequired && menuCount < Number(data.kids);
   const input = (
-    k: ContactField | "code" | "kids" | "adults",
+    k: ContactField | "kids" | "adults",
     label: string,
     type = "text",
   ) => {
@@ -1093,8 +1088,6 @@ export function Birthday({
                 Ако желаете външен аниматор, можете да го организирате сами. За
                 украса уточнете предварително с нас.
               </p>
-              {input("code", "Промокод (по избор)")}
-              {quote?.savings>0&&<p role="status">Спестявате {money(quote.savings)}</p>}
               {site?.mailEnabled ? (
                 <label>
                   <input
@@ -1134,7 +1127,6 @@ export function Birthday({
                 {data.date.split("-").reverse().join(".")} · {data.time}–
                 {slot?.endTime} ч. · {guests} гости
               </p>
-              {quote?.savings>0&&<p>Промокод {data.code} · −{money(quote.savings)}</p>}
               {quote && <h3>Общо {money(quote.total)}</h3>}
               <p>
                 Заявката подлежи на потвърждение. Промени и отказ до{" "}
@@ -1502,12 +1494,11 @@ export function Events({ rows, compact }: { rows: Rows; compact?: boolean }) {
   );
 }
 const recoveryKey = "detski.recovery";
-export function Profile() {
+export function StaffLogin() {
   const router = useRouter();
   const [p, set] = useState<any>(),
     [reset, setReset] = useState<{ code: string; verifier: string }>(),
     [forgot, requestReset] = useState(false),
-    [reg, toggle] = useState(false),
     { run, notice, busy, set: msg } = useTask();
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -1598,7 +1589,7 @@ export function Profile() {
           </>
         ) : (
           <label>
-            Имейл на профила
+            Служебен имейл
             <input type="email" name="email" autoComplete="email" required />
           </label>
         )}
@@ -1620,24 +1611,20 @@ export function Profile() {
         {notice}
       </form>
     );
-  if (!u)
+  if (!u?.role)
     return (
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const data = Object.fromEntries(new FormData(e.currentTarget));
           run(async () => {
-            const r = await api(reg ? "register" : "login", data);
-            const profile = await api("profile");
-            if (profile.current?.role && location.search.includes("admin"))
-              router.push("/admin");
-            else set(profile);
-            toggle(false);
+            const r = await api("login", data);
+            router.push("/admin");
             return r;
           });
         }}
       >
-        <h2>{reg ? "Регистрация" : "Вход в профил"}</h2>
+        <h2>Служебен вход</h2>
         <label>
           Имейл
           <input type="email" required name="email" />
@@ -1647,12 +1634,8 @@ export function Profile() {
           <input type="password" minLength={10} required name="password" />
         </label>
         <div className="chips">
-          <button disabled={busy}>{reg ? "Създай профил" : "Вход"}</button>
-          <button type="button" onClick={() => toggle(!reg)}>
-            {reg ? "Към вход" : "Регистрация"}
-          </button>
+          <button disabled={busy}>Вход</button>
         </div>
-        {!reg && (
           <button
             type="button"
             className="more"
@@ -1663,90 +1646,8 @@ export function Profile() {
           >
             Забравена парола?
           </button>
-        )}
         {notice}
       </form>
     );
-  return (
-    <>
-      <h1>Моят профил</h1>
-      {u.email} · {u.points || 0} точки<p>ID · {u.id}</p>
-      <div className="chips">
-        {u.role && (
-          <Link className="btn" href="/admin">
-            Управление
-          </Link>
-        )}
-        <button
-          onClick={() =>
-            run(async () => {
-              await api("logout");
-              location.reload();
-            })
-          }
-        >
-          Изход
-        </button>
-      </div>
-      <h2>Известия</h2>
-      {p.records
-        .filter((r: Row) => r.kind === "booking" && r.date >= day())
-        .map((r: Row) => (
-          <p key={r.id}>
-            {r.bookingCode && r.bookingCode + " · "}
-            {r.date} · Резервацията е със статус „{r.status}“.
-          </p>
-        ))}
-      {!p.records.some((r: Row) => r.kind === "booking" && r.date >= day()) && (
-        <p>Няма нови известия.</p>
-      )}
-      <h2>Празници, записвания и карти</h2>
-      {!p.records.length && <p>Все още няма свързани записи.</p>}
-      <div className="cards">
-        {p.records.map((r: Row) => (
-          <div className="panel" key={r.id}>
-            {r.kind === "booking" ? (
-              <a href={sitePath("/track#" + r.secret)}>
-                {r.bookingCode && r.bookingCode + " · "}
-                {r.date >= day() ? "Предстояща" : "Минала"} · {r.date} ·{" "}
-                {r.status} →
-              </a>
-            ) : r.kind === "card" ? (
-              <>
-                <h3>{r.type}</h3>До {r.date} · Баланс {r.balance}
-                <QR value={r.id} />
-                {r.id}
-              </>
-            ) : (
-              r.name + " · " + r.date
-            )}
-          </div>
-        ))}
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = Object.fromEntries(new FormData(e.currentTarget));
-          if (!data.deletion || confirm("Заявка за изтриване?"))
-            run(async () => {
-              await api("account", data);
-              set(await api("profile"));
-              return { message: "Запазено." };
-            });
-        }}
-      >
-        <h3>Настройки</h3>
-        <label>
-          Име
-          <input name="name" required defaultValue={u.name} />
-        </label>
-        <label>
-          <input type="checkbox" name="deletion" defaultChecked={u.deletion} />
-          Заявявам изтриване на профила
-        </label>
-        <button className="btn">Запази</button>
-        {notice}
-      </form>
-    </>
-  );
+  return <Link className="btn" href="/admin">Към управлението</Link>;
 }

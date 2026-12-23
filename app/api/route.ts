@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     const raw = await req.text();
     if (raw.length > 32000) throw new Problem("Прекалено голяма заявка.");
     const a = JSON.parse(raw),
-      auth = ["register", "login", "forgot", "recover"].includes(a.action);
+      auth = ["login", "forgot", "recover"].includes(a.action);
     const ip = process.env.VERCEL ? req.headers.get("x-real-ip") : "local";
     const cat = auth
       ? "auth"

@@ -1774,23 +1774,3 @@ body:has(.d-nav.opened) {
     align-items: stretch;
   }
 }
-.promo-units {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  background: #eff4f1;
-  border-radius: 13px;
-  margin-top: 8px;
-}
-.promo-units button {
-  border-radius: 10px;
-  padding: 10px 6px;
-  min-height: 44px;
-  font-weight: 750;
-  font-size: 14px;
-}
-.promo-units button[aria-pressed="true"] {
-  background: var(--pine);
-  color: white;
-}

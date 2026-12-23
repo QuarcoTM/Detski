@@ -1,5 +1,4 @@
 "use client";
-import { promoLabel } from "../lib/model";
 import { imagePath, sitePath } from "../lib/site-path";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -18,7 +17,7 @@ import { Rows, Row, money, day, PLAY_PRICE, REQUIRED_MENU_FROM } from "../lib/mo
 import { links, more, sections } from "../lib/routes";
 import { Brand, Home } from "./identity";
 import {OpenNow} from "./open-now";
-import { Birthday, Food, Profile, Events, PhoneBookings } from "./flows";
+import { Birthday, Food, StaffLogin, Events, PhoneBookings } from "./flows";
 import Admin from "./admin";
 import { CallButton, CallNotice } from "./call";
 import { childCount, DEFAULT_MIN_KIDS } from "../lib/parties";
@@ -154,7 +153,6 @@ export default function Client({
             </button>
             <div className={expanded ? "extras expanded" : "extras"}>
               {more.map(link)}
-              {link(["profile", "Моят профил"])}
             </div>
           </div>
         </nav>
@@ -219,7 +217,7 @@ export default function Client({
                 z?.name ||
                 (
                   {
-                    profile: "Моят профил",
+                    profile: "Служебен вход",
                     menu: "Меню",
                     track: "Моята резервация",
                     events: "Събития",
@@ -336,13 +334,6 @@ export default function Client({
               <>
                 <h1>Цени за свободна игра</h1>
                 <div className="panel tariffs">{prices()}</div>
-                {list("promo")
-                  .filter((x) => x.date >= day())
-                  .map((r) => (
-                    <p className="notice" key={r.id}>
-                      {r.name} · −{promoLabel(r)} с код {r.code}
-                    </p>
-                  ))}
                 <Link className="more" href="/parties">
                   Цени за рождени дни <ArrowRight />
                 </Link>
@@ -481,7 +472,7 @@ export default function Client({
             ) : route === "menu" ? (
               <Food rows={rows} />
             ) : route === "profile" ? (
-              <Profile />
+              <StaffLogin />
             ) : route === "events" ? (
               <>
                 <h1>Календар на събитията</h1>
@@ -519,7 +510,6 @@ export default function Client({
               <Link href="/hall">Общата зала</Link>
               <Link href="/faq">Чести въпроси</Link>
               <Link href="/track">Моята резервация</Link>
-              <Link href="/profile">Моят профил</Link>
             </div>
             <div className="directory visit-us">
               <h2>Планирайте посещение</h2>

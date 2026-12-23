@@ -23,6 +23,17 @@ export function catalog(rows: Rows, mailEnabled = false) {
           partyPrice: settings?.partyPrice ?? PLAY_PRICE,
           minKids: settings?.minKids ?? DEFAULT_MIN_KIDS,
         };
+      // Older centers may still have the original profile instructions saved.
+      if ((r.kind === "faq" || r.kind === "legal") && r.text)
+        return {
+          ...r,
+          text: r.text
+            .replace(" или влезте в профила, от който сте резервирали", "")
+            .replace(
+              "Изтриване може да се поиска от профила.",
+              "За изтриване на данни се свържете с центъра.",
+            ),
+        };
       if (r.kind !== "zone") return r;
       const v = rows.filter(
         (x) => x.kind === "visit" && x.zone === r.id && !x.end,

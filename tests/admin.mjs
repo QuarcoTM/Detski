@@ -103,7 +103,14 @@ try {
             ? await dispatch(data, "s" + session)
             : catalog([
                 ...seed,
-                ...(await records()).filter((r) => r.kind === "promo"),
+                {
+                  kind: "promo",
+                  id: "old",
+                  code: "RETIRED",
+                  date: tomorrow(),
+                  name: "Retired",
+                  discount: 10,
+                },
               ]),
           headers,
         });
@@ -263,118 +270,35 @@ try {
   await p.locator(".easy-start").waitFor();
   assert.equal(await p.locator('[data-module="active"]').count(), 0);
   console.log("booking-only desk ok");
-  session = 0;
-  await p.goto(origin + "admin/?test=promo#promo");
-  await p.getByRole("heading", { name: "Промокод", exact: true }).waitFor();
-  await button("Нов промокод").click();
-  for (const [key, value] of Object.entries({
-    name: "Тестов код",
-    code: "TEST10",
-    discount: "10",
-    date: day(),
-  })) {
-    await dialog.locator('[name="' + key + '"]').fill(value);
-  }
-  await button("Запази").click();
-  await dialog.waitFor({ state: "hidden" });
-  await button("Нов промокод").click();
-  await button("Сума в евро (€)").click();
-  await dialog.locator("[name=code]").fill("EURO10");
-  await dialog.locator("[name=discount]").fill("10");
-  await dialog.locator("[name=date]").fill(day());
-  await fit();
-  await button("Запази").click();
-  await dialog.waitFor({ state: "hidden" });
-  const fixed = (await records()).find(
-    (r) => r.kind === "promo" && r.code === "EURO10",
-  );
-  assert.equal(fixed.discountUnit, "eur");
-  const promo = (await records()).find(
-    (r) => r.kind === "promo" && r.code === "TEST10",
-  );
-  assert.equal(promo.discount, 10);
-  const quote = {
-    action: "slots",
-    date: "2099-04-12",
-    duration: 2,
-    kids: 5,
-    adults: 1,
-    code: "TEST10",
-  };
-  const euro = { ...quote, code: "EURO10", date: "2099-06-11" };
-  const subtotal = await dispatch({
-    ...euro,
-    kids: 10,
-    cart: { i4: 5, i13: 5 },
-  });
-  assert.equal(subtotal.total, 67.5);
-  assert.equal(subtotal.savings, 10);
-  assert.equal((await dispatch(euro)).total, 0);
-  assert.equal(
-    (await dispatch({ ...euro, byPhone: true, kids: 4 }, "s2")).total,
-    0,
-  );
-  const saved = await dispatch({
-    ...euro,
-    action: "book",
-    name: "Test User",
-    phone: "0881234567",
-    email: "test@example.test",
-    request: randomUUID(),
-    kids: 8,
-    time: "10:00",
-    total: 6,
-  });
-  assert.equal(saved.total, 6);
-  const updatePromo = (patch) =>
-    dispatch(
-      { action: "save", kind: "promo", data: { ...promo, ...patch } },
-      "s0",
-    );
-  for (const patch of [{ date: "2020-01-01" }, { hidden: true }]) {
-    await updatePromo(patch);
-    await assert.rejects(dispatch(quote), /Невалиден промокод/);
-  }
-  await updatePromo({ hidden: false });
-  await assert.rejects(
-    dispatch({
-      ...quote,
-      action: "book",
-      name: "Test User",
-      phone: "0881234567",
-      email: "test@example.test",
-      request: randomUUID(),
-      time: "10:00",
-      total: 1,
-    }),
-    /Проверете сумата/,
-  );
   session = -1;
+  await p.goto(origin + "profile/?admin=1");
+  await p
+    .getByRole("heading", { name: "Служебен вход", exact: true })
+    .waitFor();
+  assert.doesNotMatch(
+    await p.locator("body").innerText(),
+    /Моят профил|Регистрация|Създай профил/,
+  );
   await p.goto(origin + "prices/");
-  await p.getByText(/Тестов код.*TEST10/).waitFor();
+  await p.locator(".tariffs").waitFor();
+  assert.doesNotMatch(await p.locator("body").innerText(), /RETIRED/);
+  assert.equal(await p.locator('a[href*="/profile"]').count(), 0);
   await p.goto(origin + "birthday/?date=2099-04-12&duration=2");
   await p.locator('[data-time="10:00"]').click();
   for (let i = 0; i < 3; i++) await button("Продължи").click();
   await p.locator("#contact-name").fill("Test User");
   await p.locator("#contact-email").fill("test@example.test");
   await p.locator("#contact-phone").fill("0881234567");
-  const input = p.locator("#contact-code");
-  await input.fill("WRONG");
-  await p.getByText("Невалиден промокод.").first().waitFor();
-  assert.ok(await button("Продължи").isDisabled());
-  await input.fill("EURO10");
-  await p.getByText("Спестявате 10.00 €").waitFor();
-  await input.fill("TEST10");
-  await p.locator(".mobile-total").getByText("9.00 €").waitFor();
+  assert.equal(await p.locator("#contact-code").count(), 0);
   await button("Продължи").click();
   await button("Изпрати заявка").click();
   await p.getByText("Резервация · Нова").waitFor();
   assert.equal(
-    (await records()).find((r) => r.kind === "booking" && r.code === "TEST10")
-      .total,
-    9,
+    (await records()).find(
+      (r) => r.kind === "booking" && r.date === "2099-04-12",
+    ).total,
+    10,
   );
-  console.log("promo ok");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
