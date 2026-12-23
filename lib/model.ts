@@ -54,7 +54,7 @@ export const labels: Record<string, string> = {
   faq: "Въпроси",
   legal: "Правни страници",
   holiday: "Празничен график",
-  promo: "Промоции",
+  promo: "Промокод",
   category: "Категории",
   item: "Меню",
   settings: "Настройки",

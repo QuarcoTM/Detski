@@ -52,7 +52,7 @@ import { sitePath, imagePath } from "../lib/site-path";
 const groups = [
   ["Всеки ден", "home", "active", "booking", "calendar", "order", "kitchen"],
   ["Посещения и карти", "visit", "card", "voucher"],
-  ["Събития и промоции", "birthday", "event", "signup", "promo"],
+  ["Събития и промокодове", "birthday", "event", "signup", "promo"],
   ["Храни и напитки", "item", "category"],
   ["Маси", "table"],
   ["Склад и доставки", "stock", "movement", "recipe", "supplier"],
@@ -138,7 +138,7 @@ export const addLabels: Record<string, string> = {
   voucher: "Нов ваучер",
   recipe: "Нова рецепта",
   gallery: "Нова снимка",
-  promo: "Нова промоция",
+  promo: "Нов промокод",
   rate: "Нова тарифа",
   faq: "Нов въпрос",
   supplier: "Нов доставчик",
