@@ -1,3 +1,4 @@
+import { pauseNotice, absentStatus, money } from "./model";
 import {
   bookingLookupCode,
   contactErrors,
@@ -66,8 +67,16 @@ function personalCode(row: Row) {
   const part = hash("detski-lookup:" + row.secret).slice(0, 12);
   return String(100000 + (Number.parseInt(part, 16) % 900000));
 }
+const revisionOf = (r: Row) =>
+  hash(
+    JSON.stringify([r.request, r.status, r.paid, r.tables, r.private, r.total]),
+  );
 function privateBooking(row: Row) {
-  return { ...row, personalCode: personalCode(row) };
+  return {
+    ...row,
+    status: row.noShow ? absentStatus : row.status,
+    personalCode: personalCode(row),
+  };
 }
 export class Problem extends Error {}
 function check(ok: unknown, msg = "Проверете въведените данни."): asserts ok {
@@ -553,6 +562,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           if (r.kind === "booking" && can("booking")) {
             const copy: Row = {
               ...r,
+              revision: revisionOf(r),
               timeline: (journals.get(r.id) || []).map(
                 ({ id, created, actor, action, detail, memo }) => ({
                   id,
@@ -662,7 +672,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         return {
           limited: true,
           personalCode: booking.bookingCode,
-          status: booking.status,
+          status: booking.noShow ? absentStatus : booking.status,
         };
       }
       if (action === "track")
@@ -697,8 +707,37 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           );
         if (action !== "month") check(d >= today, "Изберете предстояща дата.");
         if (action !== "month") check(d !== today || phoneBooking, phoneOnly);
-        const old = a.secret ? tracked() : undefined;
-        if (old)
+        const editing = a.editId !== undefined;
+        if (editing)
+          check(phoneBooking && can("booking"), "Нямате право за редакция.");
+        const old = editing
+          ? get("booking", str(a.editId))
+          : a.secret
+            ? tracked()
+            : undefined;
+        if (!phoneBooking && !old && site.pauseBookings)
+          throw new Problem(site.pauseText || pauseNotice);
+        if (editing && old) {
+          check(
+            ["Нова", "Потвърдена"].includes(old.status) && !old.checkout,
+            "Резервацията не е активна.",
+          );
+          check(
+            a.revision === revisionOf(old),
+            "Има по-нова промяна. Отворете резервацията отново.",
+          );
+          a = {
+            ...a,
+            name: old.name,
+            email: old.email,
+            phone: old.phone,
+            invitation: old.invitation,
+            note: old.note,
+            reminder: old.reminder,
+            offer: old.offer,
+          };
+        }
+        if (old && !editing)
           check(
             old.deadline > now() &&
               !old.checkout &&
@@ -710,6 +749,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           kids = number(a.kids, 1, 200),
           adults = number(a.adults, 1, 200),
           seats = kids + adults;
+        const exclusive = !!old?.private;
         const minimum = phoneBooking ? 1 : (s.minKids ?? DEFAULT_MIN_KIDS);
         if (action === "month") {
           const month = d.slice(0, 7);
@@ -747,7 +787,13 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
                 blocks.some((x) => overlaps(x, t - s.prep, t + 120 + s.clean))
               )
                 continue;
-              const space = partySpace(onDay, t - s.prep, t + 120 + s.clean, s);
+              const space = partySpace(
+                onDay,
+                t - s.prep,
+                t + 120 + s.clean,
+                s,
+                exclusive,
+              );
               if (bookableSeats(space) >= minimum + 1) {
                 dates[dateKey] = "free";
                 break;
@@ -810,12 +856,17 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
               begin: m - s.prep,
               finish: m + duration * 60 + s.clean,
               seats,
-              tables: Math.ceil(seats / SEATS_PER_TABLE),
+              tables: Math.max(
+                old?.tables || 0,
+                Math.ceil(seats / SEATS_PER_TABLE),
+              ),
             };
+            const space = partySpace(active, b.begin, b.finish, s, exclusive);
             const availableSeats =
+              space.tables >= b.tables &&
               d + "T" + time > now() &&
               !blocks.some((x) => overlaps(x, b.begin, b.finish))
-                ? bookableSeats(partySpace(active, b.begin, b.finish, s))
+                ? bookableSeats(space)
                 : 0;
             slots.push({
               ...b,
@@ -841,6 +892,10 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         const slot = slots.find((x) => x.id === a.time && x.free);
         check(slot, "Часът вече не е наличен.");
         check(total === a.total, "Цените са променени. Проверете сумата.");
+        check(
+          total >= (old?.paid || 0),
+          "Цената е по-ниска от полученото капаро.",
+        );
         const issues = contactErrors(a, phoneBooking);
         const firstIssue =
           Object.values(invitationErrors(a.invitation))[0] ||
@@ -858,9 +913,11 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           id: old?.id || id(),
           secret: old?.secret || token(),
           bookingCode: old?.bookingCode,
-          owner: phoneBooking ? undefined : old ? old.owner : current?.id,
+          owner: old ? old.owner : phoneBooking ? undefined : current?.id,
           byPhone: phoneBooking || old?.byPhone === true,
-          created: now(),
+          created: old?.created || now(),
+          paid: old?.paid,
+          reminded: old?.date === d ? old?.reminded : undefined,
           date: d,
           time: slot.id,
           duration,
@@ -870,7 +927,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           cart: a.cart,
           lines,
           total,
-          status: "Нова",
+          status: editing ? old!.status : "Нова",
           name: a.name.trim(),
           email: (a.email ?? "").trim().toLowerCase(),
           phone: a.phone.trim(),
@@ -882,10 +939,12 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
                 .strict()
                 .parse(a.invitation)
             : undefined,
-          reminder: a.reminder === true && !!a.email?.trim() && mailEnabled(),
+          reminder: editing
+            ? old!.reminder
+            : a.reminder === true && !!a.email?.trim() && mailEnabled(),
           deadline: dt.toISOString().slice(0, 16),
-          request: z.uuid().parse(a.request),
-          private: false,
+          request: editing ? randomUUID() : z.uuid().parse(a.request),
+          private: exclusive,
         };
         await save(r);
         await notify(r);
@@ -901,7 +960,9 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
           "booking",
           r.id,
           (old
-            ? "Промяна от клиента"
+            ? editing
+              ? "Промяна от екипа"
+              : "Промяна от клиента"
             : phoneBooking
               ? "Записана по телефона"
               : "Онлайн заявка") +
@@ -926,7 +987,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
                   .join(", ")
               : ""),
         );
-        return privateBooking(r);
+        return editing ? { personalCode: personalCode(r) } : privateBooking(r);
       }
       if (action === "table" || action === "order") {
         const t = all("table").find(
@@ -1034,6 +1095,33 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         }
         return {};
       }
+      if (action === "refundDeposit") {
+        check(can("booking"));
+        const r = get("booking", a.id);
+        check(
+          r.status === "Отказана" &&
+            r.paid > 0 &&
+            !r.refunded &&
+            r.paid === a.expected,
+          "Проверете отказа и сумата на капарото.",
+        );
+        await save({ ...r, refunded: r.paid });
+        await save({
+          kind: "income",
+          id: id(),
+          type: "Рожден ден",
+          price: -r.paid,
+          name: r.id,
+          date: day(),
+          created: now(),
+        });
+        await audit(
+          "booking",
+          r.id,
+          "Върнато капаро на място · " + money(r.paid),
+        );
+        return {};
+      }
       if (action === "manage") {
         check(can("booking"));
         const r = get("booking", a.id);
@@ -1043,8 +1131,24 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
         );
         check(
           !["Отказана", "Приключена"].includes(r.status) &&
-            ["Нова", "Потвърдена", "Отказана", "Приключена"].includes(a.status),
+            [
+              "Нова",
+              "Потвърдена",
+              "Отказана",
+              "Приключена",
+              absentStatus,
+            ].includes(a.status),
         );
+        if (a.status === absentStatus) {
+          check(
+            r.status === "Потвърдена" && r.date + "T" + r.time <= now(),
+            "Неявяване се отбелязва след началния час на потвърден празник.",
+          );
+          delete r.invitation;
+          await save({ ...r, status: "Отказана", noShow: true });
+          await audit("booking", r.id, absentStatus);
+          return {};
+        }
         if (r.paid)
           check(
             a.status !== "Нова" &&
@@ -1254,7 +1358,7 @@ export async function dispatch(a: any, sid = ""): Promise<any> {
   );
   // The legacy snapshot gateway returns only an acknowledgement after commit.
   // Read back the database-issued code through the existing private link.
-  if (action === "book" && viaGateway() && !a.secret) {
+  if (action === "book" && viaGateway() && !a.secret && !a.editId) {
     return dispatch({ action: "track", secret: (result as Row).secret }, sid);
   }
   return result;

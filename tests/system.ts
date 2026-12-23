@@ -896,3 +896,92 @@ test("staff-only notes, one on-site deposit and accurate settlement", async () =
   );
   assert.deepEqual(income.map((x: any) => x.price).sort(), [3.75, 6.25]);
 });
+test("online pause, staff rescheduling, no-show and one refund", async () => {
+  const site = (await records()).find((r: any) => r.kind === "site");
+  const b = {
+    action: "book",
+    name: "Guest",
+    date: "2099-08-06",
+    time: "11:00",
+    duration: 2,
+    kids: 5,
+    adults: 1,
+    total: 10,
+    cart: {},
+    phone: "0881234567",
+    email: "guest@example.test",
+    request: randomUUID(),
+    invitation: { name: "Лили", age: 6 },
+  };
+  const original = await dispatch(b);
+  const id = original.id;
+  const track = () => dispatch({ action: "track", secret: original.secret });
+  await add("site", {
+    ...site,
+    pauseBookings: true,
+    pauseText: "Само по телефона",
+  });
+  await assert.rejects(
+    dispatch({ ...b, request: randomUUID() }),
+    /Само по телефона/,
+  );
+  const phone = await dispatch(
+    { ...b, byPhone: true, time: "15:00", request: randomUUID() },
+    "s2",
+  );
+  assert.ok(phone.id);
+  const manage = (status: string) =>
+    owner("manage", { id, status, tables: 1, private: false });
+  await manage("Потвърдена");
+  await assert.rejects(manage("Неявил се"), /след началния/);
+  await owner("cashDeposit", { id, amount: 4, expected: 10 });
+  const current = (await records()).find((r: any) => r.id === id);
+  const change = {
+    ...b,
+    editId: id,
+    revision: current.revision,
+    byPhone: true,
+    request: randomUUID(),
+    time: "12:00",
+    kids: 3,
+    total: 6,
+  };
+  await assert.rejects(dispatch(change));
+  await assert.rejects(dispatch(change, "s5"));
+  await assert.rejects(dispatch({ ...change, byPhone: false }, "s2"));
+  await assert.rejects(
+    dispatch({ ...change, kids: 1, total: 2 }, "s2"),
+    /капаро/,
+  );
+  await owner("block", { date: b.date, begin: 1020, finish: 1080 });
+  await assert.rejects(dispatch({ ...change, time: "16:00" }, "s2"), /наличен/);
+  assert.equal(
+    (await dispatch(change, "s2")).personalCode,
+    original.personalCode,
+  );
+  await assert.rejects(dispatch(change, "s2"), /по-нова/);
+  const revised = await track();
+  assert.equal(revised.time, "12:00");
+  assert.equal(revised.status, "Потвърдена");
+  assert.equal(revised.paid, 4);
+  assert.deepEqual(revised.invitation, b.invitation);
+  const refund = { action: "refundDeposit", id, expected: 4 };
+  await assert.rejects(dispatch(refund, "s2"));
+  await transact(async ({ rows, save }) => {
+    await save({ ...rows.find((r) => r.id === id)!, date: "2020-08-06" });
+  });
+  await manage("Неявил се");
+  assert.equal((await track()).status, "Неявил се");
+  await assert.rejects(dispatch(refund, "s5"));
+  const attempts = await Promise.allSettled([
+    dispatch(refund, "s2"),
+    dispatch(refund, "s2"),
+  ]);
+  assert.equal(attempts.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal((await track()).refunded, 4);
+  const sum = (await records())
+    .filter((r: any) => r.kind === "income" && r.name === id)
+    .reduce((s: number, r: any) => s + r.price, 0);
+  assert.equal(sum, 0);
+  await add("site", site);
+});

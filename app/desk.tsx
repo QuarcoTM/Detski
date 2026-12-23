@@ -179,7 +179,7 @@ export const isLive = (r: Row) => ["Нова", "Потвърдена"].includes(
 export function stateOf(r: Row, time: number) {
   switch (r.kind) {
     case "booking":
-      return r.status;
+      return r.noShow ? "Неявил се" : r.status;
     case "order":
       return stages[r.stage];
     case "visit":
@@ -215,6 +215,7 @@ export function stateOf(r: Row, time: number) {
 export function Badge({ value }: { value: string }) {
   const tone = [
     "Отказана",
+    "Неявил се",
     "За изтриване",
     "Изтекло",
     "Провери срока",

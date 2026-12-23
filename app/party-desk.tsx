@@ -113,16 +113,40 @@ export function PartyDesk({ r, d }: { r: Row; d: Desk }) {
         <strong>
           {r.status === "Приключена"
             ? "Приключена"
-            : r.status === "Отказана"
-              ? "Отказана"
-              : "Остатък · " + money(r.total - paid)}
+            : r.noShow
+              ? "Неявил се"
+              : r.status === "Отказана"
+                ? "Отказана"
+                : "Остатък · " + money(r.total - paid)}
         </strong>
         <button className="d-link" onClick={() => printPlan([r])}>
           <Printer size={16} /> План за печат
         </button>
       </div>
       {paid > 0 ? (
-        <p>Получено капаро · {money(paid)}</p>
+        <>
+          <p>
+            {r.refunded ? "Върнато капаро" : "Получено капаро"} · {money(paid)}
+          </p>
+          {r.status === "Отказана" && !r.refunded && (
+            <button
+              className="d-button pale"
+              disabled={d.busy}
+              onClick={() => {
+                if (
+                  confirm(
+                    "Потвърждавате ли, че вече върнахте " +
+                      money(paid) +
+                      " на клиента? Това само коригира отчета и не превежда пари.",
+                  )
+                )
+                  d.change("refundDeposit", { id: r.id, expected: paid });
+              }}
+            >
+              Отбележи върнато капаро
+            </button>
+          )}
+        </>
       ) : (
         r.status === "Потвърдена" &&
         r.total > 0 && (

@@ -19,6 +19,8 @@ import {
   day,
   tomorrow,
   phoneOnly,
+  pauseNotice,
+  absentStatus,
   PLAY_PRICE,
   REQUIRED_MENU_FROM,
 } from "../lib/model";
@@ -383,10 +385,14 @@ export function Birthday({
   rows,
   track,
   reception,
+  original,
+  onDirty,
 }: {
   rows: Rows;
   track: boolean;
   reception?: (code: string) => void;
+  original?: Row;
+  onDirty?: () => void;
 }) {
   const byPhone = !!reception;
   const [today, setToday] = useState(() => day());
@@ -402,6 +408,22 @@ export function Birthday({
       kids: onlineMin,
       adults: 1,
       cart: {},
+      ...(original
+        ? {
+            date: original.date,
+            time: original.time,
+            kids: original.kids,
+            adults: original.adults,
+            duration: original.duration,
+            cart: original.cart || {},
+            name: original.name,
+            email: original.email || "",
+            phone: original.phone,
+            note: original.note,
+            editId: original.id,
+            revision: original.revision,
+          }
+        : {}),
     }),
     [step, next] = useState(0),
     [response, update] = useState<any>(),
@@ -415,7 +437,10 @@ export function Birthday({
     rows,
     onlineMin,
   );
-  const edit = (o: object) => set({ ...data, ...o });
+  const edit = (o: object) => {
+    onDirty?.();
+    set({ ...data, ...o });
+  };
   const [browsing, browse] = useState("");
   const displayedMonth =
     browsing >= min.slice(0, 7) ? browsing : data.date.slice(0, 7);
@@ -444,6 +469,8 @@ export function Birthday({
     adults: data.adults,
     cart: data.cart,
     secret: data.secret,
+    editId: data.editId,
+    revision: data.revision,
   });
   const quote = response?.query === payload ? response : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -553,6 +580,8 @@ export function Birthday({
     adults: 1,
     byPhone,
     secret: data.secret,
+    editId: data.editId,
+    revision: data.revision,
   });
   useEffect(() => {
     if (step !== 0 || record || search) return;
@@ -669,9 +698,11 @@ export function Birthday({
             ? "Получихме заявката ви. Очаквайте потвърждение от екипа. Запазете кода и личния линк."
             : record.status === "Потвърдена"
               ? "Очакваме ви за празника!"
-              : record.status === "Отказана"
-                ? "Резервацията е отменена."
-                : "Благодарим за посещението!"}
+              : record.status === absentStatus
+                ? "Посещението е отбелязано като неявяване."
+                : record.status === "Отказана"
+                  ? "Резервацията е отменена."
+                  : "Благодарим за посещението!"}
         </p>
         <PrivateLink secret={record.secret} code={record.personalCode} />
         {record.status === "Нова" && record.invitation && (
@@ -823,6 +854,24 @@ export function Birthday({
       </>
     );
   };
+  if (!byPhone && !track && !data.secret && site?.pauseBookings)
+    return (
+      <div className="panel">
+        <h1>Рождени дни</h1>
+        <p
+          role="status"
+          style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+        >
+          {site.pauseText || pauseNotice}
+        </p>
+        <div className="chips">
+          <CallButton phone={phone} />
+          <Link className="chip" href="/track">
+            Проследи заявка
+          </Link>
+        </div>
+      </div>
+    );
   if (draft.saved && !byPhone && !track) {
     const pending = draft.saved;
     return (
@@ -873,7 +922,15 @@ export function Birthday({
   return (
     <>
       <div className="line">
-        {byPhone ? <h3>Резервация по телефона</h3> : <h1>Запази рожден ден</h1>}
+        {byPhone ? (
+          <h3>
+            {original
+              ? "Промяна · " + (original.bookingCode || original.name)
+              : "Резервация по телефона"}
+          </h3>
+        ) : (
+          <h1>Запази рожден ден</h1>
+        )}
         {!byPhone && (
           <Link className="more" href="/track">
             Проследи заявка <ArrowRight size={19} />
@@ -925,7 +982,7 @@ export function Birthday({
               </span>
             )}
           </h2>
-          {(step === 2 || step === 4) && <RequiredHint />}
+          {(step === 2 || (step === 4 && !original)) && <RequiredHint />}
           {step === 0 ? (
             <>
               {!byPhone && (
@@ -1144,6 +1201,16 @@ export function Birthday({
               cart={data.cart}
               change={(cart) => edit({ cart })}
             />
+          ) : step === 4 && original ? (
+            <>
+              <p>
+                {original.name} · {original.phone}
+              </p>
+              <p>
+                Данните за контакт и поканата се запазват. Уведомете гостите при
+                промяна на часа или датата.
+              </p>
+            </>
           ) : step === 4 ? (
             <>
               {input("name", "Име на възрастен")}
@@ -1194,10 +1261,22 @@ export function Birthday({
                 {slot?.endTime} ч. · {guests} гости
               </p>
               {quote && <h3>Общо {money(quote.total)}</h3>}
-              <p>
-                Заявката подлежи на потвърждение. Промени и отказ до{" "}
-                {quote?.notice} часа предварително.
-              </p>
+              {original ? (
+                <p>
+                  Статусът остава „{original.status}“.{" "}
+                  {original.paid > 0 &&
+                    quote &&
+                    "Капаро " +
+                      money(original.paid) +
+                      " · остатък " +
+                      money(quote.total - original.paid)}
+                </p>
+              ) : (
+                <p>
+                  Заявката подлежи на потвърждение. Промени и отказ до{" "}
+                  {quote?.notice} часа предварително.
+                </p>
+              )}
               <Link href="/legal/l3" target="_blank">
                 Условия за резервации ↗
               </Link>
@@ -1251,7 +1330,11 @@ export function Birthday({
                   run(async () => {
                     if (
                       byPhone &&
-                      !confirm("Записване на телефонната резервация?")
+                      !confirm(
+                        original
+                          ? "Запазване на промените по рождения ден?"
+                          : "Записване на телефонната резервация?",
+                      )
                     )
                       return;
                     const r = await api("book", {
@@ -1275,7 +1358,9 @@ export function Birthday({
             >
               {step === steps.length - 1
                 ? byPhone
-                  ? "Запиши резервация"
+                  ? original
+                    ? "Запази промените"
+                    : "Запиши резервация"
                   : "Изпрати заявка"
                 : "Продължи"}
             </button>

@@ -363,27 +363,46 @@ export function Register({
     k = kind(page),
     [q, set] = useState(""),
     [status, filter] = useState(initial),
+    [period, range] = useState(""),
     [date, pick] = useState(day()),
     [limit, more] = useState(40);
   const restrict =
     page === "active" || page === "kitchen" || page === "birthday";
-  const all = list(k).filter((r) =>
-    page === "active"
-      ? !r.end
-      : page === "voucher"
-        ? r.type === "Ваучер"
-        : page === "card"
-          ? r.type !== "Ваучер"
-          : page === "calendar"
-            ? r.date === date
-            : page === "birthday"
-              ? isLive(r) && r.date >= day()
-              : page === "kitchen"
-                ? r.stage < 4
-                : true,
-  );
+  const today = day();
+  const saturday = shiftDay(today, 5 - ((new Date(today).getUTCDay() + 6) % 7));
+  const all = list(k)
+    .filter(
+      (r) =>
+        page !== "booking" ||
+        !period ||
+        (period === "Този уикенд"
+          ? [saturday, shiftDay(saturday, 1)].includes(r.date)
+          : r.date === (period === "Днес" ? today : shiftDay(today, 1))),
+    )
+    .filter((r) =>
+      page === "active"
+        ? !r.end
+        : page === "voucher"
+          ? r.type === "Ваучер"
+          : page === "card"
+            ? r.type !== "Ваучер"
+            : page === "calendar"
+              ? r.date === date
+              : page === "birthday"
+                ? isLive(r) && r.date >= day()
+                : page === "kitchen"
+                  ? r.stage < 4
+                  : true,
+    );
   const statusList: Record<string, string[]> = {
-    booking: ["Предстоящи", "Нова", "Потвърдена", "Приключена", "Отказана"],
+    booking: [
+      "Предстоящи",
+      "Нова",
+      "Потвърдена",
+      "Приключена",
+      "Отказана",
+      "Неявил се",
+    ],
     visit: ["Активно", "Изтекло", "Приключено"],
     stock: ["За доставка", "Провери срока"],
     order: stages,
@@ -471,6 +490,23 @@ export function Register({
         <Hall key={date} desk={d} date={date} pick={pick} />
       )}
       <div className={"d-register" + (!grid ? " d-box" : "")}>
+        {page === "booking" && (
+          <div className="party-period" role="group" aria-label="Период">
+            {["", "Днес", "Утре", "Този уикенд"].map((x) => (
+              <button
+                key={x}
+                className={"d-button" + (period === x ? "" : " pale")}
+                aria-pressed={period === x}
+                onClick={() => {
+                  range(x);
+                  more(40);
+                }}
+              >
+                {x || "Всички дати"}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="d-controls">
           <div className="d-insearch">
             <Search size={17} />
@@ -543,6 +579,7 @@ export function Register({
                 onClick={() => {
                   set("");
                   filter("");
+                  range("");
                 }}
               >
                 Изчисти филтрите

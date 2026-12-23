@@ -1931,3 +1931,13 @@ body:has(.d-nav.opened) {
   padding: 12px;
   border-radius: 10px;
 }
+.party-period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.party-period .d-button {
+  padding: 10px 14px;
+  min-height: 44px;
+}

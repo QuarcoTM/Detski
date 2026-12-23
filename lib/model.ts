@@ -97,6 +97,8 @@ export const fields: Record<string, Record<string, string>> = {
     email: "Имейл",
     hours: "Работно време",
     closed: "Временно затворено",
+    pauseBookings: "Спри новите онлайн резервации за рождени дни",
+    pauseText: "Съобщение при спрени резервации",
     sample: "Примерни данни",
   },
   settings: {
@@ -215,7 +217,9 @@ export const numeric =
     " ",
   );
 export const bool =
-  "closed sample confirmed hidden sold kids active disabled".split(" ");
+  "pauseBookings closed sample confirmed hidden sold kids active disabled".split(
+    " ",
+  );
 export const options: Record<string, string[]> = {
   extra: ["Украса", "Аниматор", "Услуга"],
   category: ["Кухня", "Напитки"],
@@ -225,9 +229,7 @@ export const options: Record<string, string[]> = {
   expense: ["Персонал", "Наем", "Комунални", "Доставки", "Други"],
 };
 export const exposed =
-  "site zone rate event gallery faq legal holiday category item".split(
-    " ",
-  );
+  "site zone rate event gallery faq legal holiday category item".split(" ");
 for (const k of exposed.slice(1))
   Object.assign(fields[k], { order: "Ред", hidden: "Скрито" });
 export function rights(role: string) {
@@ -270,3 +272,7 @@ export function cost(v: Row, end = Date.now()) {
     left: (v.credit || t.minutes) - elapsed,
   };
 }
+
+export const pauseNotice =
+  "Временно не приемаме нови онлайн резервации за рождени дни.";
+export const absentStatus = "Неявил се";

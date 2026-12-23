@@ -87,7 +87,12 @@ try {
     errors.push(e.message);
     console.error(e.message);
   });
-  p.on("dialog", (d) => d.accept());
+  let keepEditing = false;
+  p.on("dialog", (d) =>
+    keepEditing && d.message().includes("незапазени")
+      ? d.dismiss()
+      : d.accept(),
+  );
   await p.route("**/*", async (r) => {
     const path = new URL(r.request().url()).pathname;
     if (path.includes("detski-web")) {
@@ -102,7 +107,8 @@ try {
           json: data
             ? await dispatch(data, "s" + session)
             : catalog([
-                ...seed,
+                ...seed.filter((x) => x.kind !== "site"),
+                (await records()).find((x) => x.kind === "site"),
                 {
                   kind: "promo",
                   id: "old",
@@ -239,6 +245,10 @@ try {
   await reopen();
   await dialog.getByText("Добави вътрешна бележка").click();
   await dialog.locator("textarea").fill("До прозореца");
+  keepEditing = true;
+  await close();
+  assert.equal(await dialog.locator("textarea").inputValue(), "До прозореца");
+  keepEditing = false;
   await button("Добави бележка").click();
   await dialog.waitFor({ state: "hidden" });
   await reopen();
@@ -344,6 +354,27 @@ try {
   assert.match(await p.locator(".d-entry").innerText(), /second@example.test/);
   await p.getByLabel("Филтър").selectOption("");
   assert.equal(await p.locator(".d-entry").count(), 2);
+  await go("booking");
+  await button("Днес").click();
+  assert.equal(await p.locator(".d-entry").count(), 0);
+  await button("Утре").click();
+  await p.locator(".d-entry").first().click();
+  await button("Промени дата, гости или меню").click();
+  await button("Продължи").click();
+  await p.locator('[data-time="12:00"]').click();
+  for (let n = 0; n < 4; n++) await button("Продължи").click();
+  await fit();
+  await button("Запази промените").click();
+  await dialog.waitFor({ state: "hidden" });
+  const revised = (await records()).find((r) => r.bookingCode === "DK-0001");
+  assert.equal(revised.time, "12:00");
+  assert.equal(revised.paid, 3.5);
+  assert.equal(revised.status, "Потвърдена");
+  await button("Този уикенд").click();
+  assert.equal(
+    await p.locator(".d-entry").count(),
+    [0, 6].includes(new Date(tomorrow()).getUTCDay()) ? 1 : 0,
+  );
   await go("item");
   await p.locator(".d-entry").first().click();
   await button("Редакция").click();
@@ -408,6 +439,35 @@ try {
     ).total,
     10,
   );
+  session = 0;
+  await p.goto(origin + "admin/#booking");
+  await p.locator(".d-work").waitFor();
+  await reopen();
+  await dialog.locator("[name=status]").selectOption("Отказана");
+  await button("Запази").click();
+  await dialog.waitFor({ state: "hidden" });
+  await reopen();
+  await button("Отбележи върнато капаро").click();
+  await dialog.waitFor({ state: "hidden" });
+  await reopen();
+  await dialog.getByText("Върнато капаро · 3.50 €", { exact: true }).waitFor();
+  assert.equal(await button("Отбележи върнато капаро").count(), 0);
+  await close();
+  await go("site");
+  await button("Редакция").click();
+  await dialog.locator("[name=pauseBookings]").check();
+  await dialog
+    .locator("[name=pauseText]")
+    .fill("Временно приемаме само телефонни заявки.");
+  await button("Запази").click();
+  await dialog.waitFor({ state: "hidden" });
+  session = -1;
+  await p.goto(origin + "birthday/");
+  await p
+    .getByText("Временно приемаме само телефонни заявки.", { exact: true })
+    .waitFor();
+  assert.equal(await p.locator(".booking-calendar").count(), 0);
+  console.log("refund and public pause message ok");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

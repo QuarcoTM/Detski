@@ -20,7 +20,7 @@ import {
 } from "./desk";
 import { Overview } from "./overview";
 import { Register, NextStage, timer } from "./register";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import {
   Row,
   Rows,
@@ -623,6 +623,12 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
         </div>
       )}
       {k === "booking" && isLive(r) && (
+        <button className="d-button pale" onClick={() => edit(r)}>
+          <Pencil size={16} />
+          Промени дата, гости или меню
+        </button>
+      )}
+      {k === "booking" && isLive(r) && (
         <form
           className="d-manage"
           key={r.status + r.tables + String(r.private)}
@@ -654,7 +660,12 @@ function Details({ desk: d, r }: { desk: Desk; r: Row }) {
                 ...(r.paid ? [] : ["Нова"]),
                 "Потвърдена",
                 "Отказана",
-                ...(r.status === "Потвърдена" ? ["Приключена"] : []),
+                ...(r.status === "Потвърдена"
+                  ? [
+                      "Приключена",
+                      ...(r.date + "T" + r.time <= now() ? ["Неявил се"] : []),
+                    ]
+                  : []),
               ].map((x) => (
                 <option key={x}>{x}</option>
               ))}
@@ -774,26 +785,74 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
     [time, tick] = useState(Date.now()),
     [error, fail] = useState("");
   const { notice, run, busy, set: msg } = useTask();
-  const seq = useRef(0);
-  async function refresh() {
-    const id = ++seq.current;
-    try {
-      const response = await api("admin");
-      if (seq.current === id) {
-        set(response);
-        fail("");
-      }
-    } catch (e) {
-      if (seq.current === id) {
-        set(undefined);
-        fail(e instanceof Error ? e.message : "Няма връзка.");
-        show("");
-        view(undefined);
-      }
-    }
+  const previousRoute = useRef("");
+  const seq = useRef(0),
+    dirty = useRef(false);
+  function discard() {
+    if (
+      dirty.current &&
+      !confirm("Има незапазени промени. Да ги отхвърлим ли?")
+    )
+      return false;
+    dirty.current = false;
+    return true;
   }
   useEffect(() => {
+    dirty.current = false;
+    if (!modal || modal === "search" || modal === "alerts") return;
+    const mark = (e: Event) => {
+      if ((e.target as Element)?.closest("dialog form,dialog .phone-entry"))
+        dirty.current = true;
+    };
+    const leave = (e: BeforeUnloadEvent) => {
+      if (dirty.current) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    };
+    document.addEventListener("input", mark, true);
+    document.addEventListener("change", mark, true);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      document.removeEventListener("input", mark, true);
+      document.removeEventListener("change", mark, true);
+      window.removeEventListener("beforeunload", leave);
+    };
+  }, [modal]);
+  const refresh = useCallback(
+    async function refresh() {
+      const id = ++seq.current;
+      try {
+        const response = await api("admin");
+        if (seq.current === id) {
+          set(response);
+          fail("");
+        }
+      } catch (e) {
+        if (seq.current === id) {
+          if (
+            dirty.current &&
+            !(e instanceof Error && /достъп|вход|сеси/i.test(e.message))
+          ) {
+            msg("Неуспешно обновяване. Проверете връзката.");
+            return;
+          }
+          set(undefined);
+          fail(e instanceof Error ? e.message : "Няма връзка.");
+          show("");
+          view(undefined);
+        }
+      }
+    },
+    [msg],
+  );
+  useEffect(() => {
     function route() {
+      if (!discard()) {
+        window.history.pushState(null, "", previousRoute.current);
+        return;
+      }
+      previousRoute.current = location.href;
       select(location.hash.slice(1) || "home");
       apply("");
       show("");
@@ -823,7 +882,7 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
       window.removeEventListener("popstate", route);
       window.removeEventListener("keydown", keys);
     };
-  }, [msg]);
+  }, [msg, refresh]);
   const liveClock =
     ["active", "visit", "table"].includes(page) ||
     record?.kind === "visit" ||
@@ -859,20 +918,21 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
     list = (k: string) => rows.filter((r) => r.kind === k);
   const current = can(page) ? page : "home";
   function close() {
-    if (!busy) {
+    if (!busy && discard()) {
       show("");
       msg("");
       view(undefined);
     }
   }
   function go(p: string, f = "") {
-    if (!can(p)) return;
+    if (!can(p) || busy || !discard()) return;
     if (p !== current)
       window.history.pushState(
         null,
         "",
         p === "home" ? location.pathname : "#" + p,
       );
+    previousRoute.current = location.href;
     close();
     toggle(false);
     select(p);
@@ -889,9 +949,10 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
     });
   }
   const edit = (r: Row) => {
+    if (!discard()) return;
     msg("");
     view(r);
-    show("edit");
+    show(r.kind === "booking" ? "reschedule" : "edit");
   };
   const d: Desk = {
     rows,
@@ -934,16 +995,19 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
       ? "Известия"
       : modal === "search"
         ? "Търсене в панела"
-        : modal === "phone"
-          ? "Резервация по телефона"
-          : modal === "edit" && record
-            ? record.id
-              ? "Редакция · " + labels[record.kind]
-              : addLabels[record.type === "Ваучер" ? "voucher" : record.kind] ||
-                labels[record.kind]
-            : selected
-              ? title(selected, rows)
-              : "Детайли";
+        : modal === "reschedule"
+          ? "Редакция на резервация"
+          : modal === "phone"
+            ? "Резервация по телефона"
+            : modal === "edit" && record
+              ? record.id
+                ? "Редакция · " + labels[record.kind]
+                : addLabels[
+                    record.type === "Ваучер" ? "voucher" : record.kind
+                  ] || labels[record.kind]
+              : selected
+                ? title(selected, rows)
+                : "Детайли";
   return (
     <div className="desk">
       <Navigation
@@ -1033,7 +1097,12 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
         )}
       </div>
       {modal && (
-        <Modal key={modal} heading={heading} mode={modal} close={close}>
+        <Modal
+          key={modal}
+          heading={heading}
+          mode={modal === "reschedule" ? "phone" : modal}
+          close={close}
+        >
           {notice && <div className="d-error">{notice}</div>}
           {modal === "alerts" && (
             <>
@@ -1048,9 +1117,13 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
             ) : (
               <p>Записът не е наличен.</p>
             ))}
-          {modal === "phone" && (
+          {(modal === "phone" || modal === "reschedule") && (
             <div className="phone-entry">
               <Birthday
+                original={modal === "reschedule" ? record : undefined}
+                onDirty={() => {
+                  dirty.current = true;
+                }}
                 rows={
                   can("site")
                     ? catalog(
@@ -1062,7 +1135,11 @@ export default function Admin({ rows: pub }: { rows: Rows }) {
                 track={false}
                 reception={(code) => {
                   show("");
-                  msg("Телефонната резервация е записана · " + code);
+                  msg(
+                    (modal === "reschedule"
+                      ? "Промените са записани · "
+                      : "Телефонната резервация е записана · ") + code,
+                  );
                   refresh();
                 }}
               />
